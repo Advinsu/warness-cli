@@ -1,0 +1,21 @@
+services:
+  warness:
+    build: .
+    container_name: warness
+    restart: unless-stopped
+    ports:
+      - "47831:47831"
+    environment:
+      WARNESS_TOKEN: ${WARNESS_TOKEN:-warness-dev-token}
+      WARNESS_HOST: 0.0.0.0
+      WARNESS_PORT: 47831
+      WARNESS_HOME: /data/warness
+      HN_BASE_URL: ${HN_BASE_URL:-}
+      HN_APIKEY: ${HN_APIKEY:-}
+      HN_MODEL: ${HN_MODEL:-}
+    volumes:
+      - warness_data:/data/warness
+      - ../:/workspace
+
+volumes:
+  warness_data:

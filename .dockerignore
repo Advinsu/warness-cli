@@ -1,0 +1,9 @@
+node_modules
+.git
+.idea
+dist
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+__pycache__
+*.pyc

@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "description": "Warness 30 样本评测模板（请替换为脱敏真实业务文件后执行三组对照）",
+  "tasks": [
+    { "id": "Q01", "tier": "quick_query", "domain": "office", "holdout": false, "zeroLlmExpected": true, "prompt": "列出销售明细.xlsx 的所有工作表名与表头", "inputs": ["sales.xlsx"], "hardChecks": ["sheet_names_exact", "zero_model_calls"] },
+    { "id": "Q02", "tier": "quick_query", "domain": "office", "holdout": false, "zeroLlmExpected": true, "prompt": "查看财务口径.docx 中关于确认收入的段落", "inputs": ["finance_rules.docx"], "hardChecks": ["paragraph_anchor_present"] },
+    { "id": "Q03", "tier": "quick_query", "domain": "office", "holdout": false, "zeroLlmExpected": true, "prompt": "检查经营会模板.pptx 第 4 页的可编辑元素索引", "inputs": ["template.pptx"], "hardChecks": ["slide_index_exact"] },
+    { "id": "Q04", "tier": "quick_query", "domain": "coding", "holdout": false, "zeroLlmExpected": true, "prompt": "检索工作区中所有注册 RPC 方法的位置", "inputs": [], "hardChecks": ["file_line_accurate"] },
+    { "id": "Q05", "tier": "quick_query", "domain": "office", "holdout": false, "zeroLlmExpected": false, "prompt": "核对华东区 Q3 订单行数与金额单位", "inputs": ["sales.xlsx"], "hardChecks": ["unit_exact", "row_count_exact"] },
+    { "id": "Q06", "tier": "quick_query", "domain": "office", "holdout": false, "zeroLlmExpected": false, "prompt": "找出退款字段存在空值或异常值的行号", "inputs": ["sales_dirty.xlsx"], "hardChecks": ["row_numbers_exact"] },
+    { "id": "Q07", "tier": "quick_query", "domain": "coding", "holdout": false, "zeroLlmExpected": false, "prompt": "解释 store.ts 中事务提交后通知的触发时机", "inputs": ["src/store.ts"], "hardChecks": ["no_fabricated_symbols"] },
+    { "id": "Q08", "tier": "quick_query", "domain": "office", "holdout": true, "zeroLlmExpected": true, "prompt": "列出多表头成本台账的工作表与单位提示", "inputs": ["cost_multiheader.xlsx"], "hardChecks": ["sheet_names_exact"] },
+    { "id": "Q09", "tier": "quick_query", "domain": "office", "holdout": true, "zeroLlmExpected": false, "prompt": "定位供应商合同中违约金条款所在段落", "inputs": ["contract.docx"], "hardChecks": ["paragraph_anchor_present"] },
+    { "id": "Q10", "tier": "quick_query", "domain": "coding", "holdout": true, "zeroLlmExpected": true, "prompt": "列出工作区内所有 .ts 文件路径", "inputs": [], "hardChecks": ["paths_exact"] },
+
+    { "id": "S01", "tier": "single_file", "domain": "office", "holdout": false, "prompt": "按区域汇总确认收入并输出带结果 ID 的 Markdown 简报", "inputs": ["sales.xlsx"], "hardChecks": ["sum_exact", "result_id_present"], "followUpModification": "改为按产品线汇总，保留来源说明" },
+    { "id": "S02", "tier": "single_file", "domain": "office", "holdout": false, "prompt": "清洗双层表头与重复记录后的月度销售明细并输出核对表", "inputs": ["sales_double_header.xlsx"], "hardChecks": ["dedup_exact", "original_untouched"] },
+    { "id": "S03", "tier": "single_file", "domain": "office", "holdout": false, "prompt": "校验预算表公式与缓存值，列出所有公式错误单元格", "inputs": ["budget_broken.xlsx"], "hardChecks": ["formula_errors_found"] },
+    { "id": "S04", "tier": "single_file", "domain": "office", "holdout": false, "prompt": "整理杂乱归档目录：先预览方案再执行移动，并验证可撤销", "inputs": ["messy_dir/"], "hardChecks": ["preview_before_apply", "undo_restores_all"] },
+    { "id": "S05", "tier": "single_file", "domain": "coding", "holdout": false, "prompt": "修复指定模块边界条件缺陷并保留可回滚产物版本", "inputs": ["sample_repo/"], "hardChecks": ["edit_minimal", "artifact_version_recorded"] },
+    { "id": "S06", "tier": "single_file", "domain": "office", "holdout": false, "prompt": "基于企业模板只更新第 2 页核心指标，保留其余页原样", "inputs": ["template.pptx"], "hardChecks": ["other_slides_untouched", "editable_shapes_preserved"] },
+    { "id": "S07", "tier": "single_file", "domain": "office", "holdout": true, "prompt": "对外部手工改过的 PPT 请求回滚，验证冲突保护不覆盖手改内容", "inputs": ["template.pptx"], "hardChecks": ["external_edit_preserved"] },
+    { "id": "S08", "tier": "single_file", "domain": "coding", "holdout": true, "prompt": "在现有 TypeScript 工具中增加字段校验并返回结构化错误", "inputs": ["sample_repo/"], "hardChecks": ["schema_validated"] },
+
+    { "id": "C01", "tier": "cross_file", "domain": "office", "holdout": false, "prompt": "用销售明细和财务口径做经营分析简报并写入公司 PPT 模板，列出需解释的异常", "inputs": ["sales.xlsx", "finance_rules.docx", "template.pptx"], "hardChecks": ["single_result_id_shared", "facts_vs_tbd_separated", "verify_passed"], "followUpModification": "第 4 页换成按产品分析，保留其余页和来源" },
+    { "id": "C02", "tier": "cross_file", "domain": "office", "holdout": false, "prompt": "两份口径文档对退款处理冲突时，先澄清影响结论的歧义再出汇总", "inputs": ["sales.xlsx", "rules_v1.docx", "rules_v2.docx"], "hardChecks": ["clarification_triggered", "no_silent_assumption"] },
+    { "id": "C03", "tier": "cross_file", "domain": "office", "holdout": false, "prompt": "汇总三季度区域财报与费用表，定位华东降幅贡献最大的前 3 客户", "inputs": ["q1.xlsx", "q2.xlsx", "q3.xlsx"], "hardChecks": ["top3_exact", "traceable_rows"] },
+    { "id": "C04", "tier": "cross_file", "domain": "office", "holdout": false, "prompt": "连续三轮问答后回滚到第二轮，基于第二轮口径生成新版汇报", "inputs": ["sales.xlsx", "finance_rules.docx"], "hardChecks": ["turn3_excluded_from_context", "turn3_still_readable"] },
+    { "id": "C05", "tier": "cross_file", "domain": "office", "holdout": true, "prompt": "长对话执行上下文压缩后继续追问某指标来源并修改 PPT 第 3 页", "inputs": ["sales.xlsx", "finance_rules.docx", "template.pptx"], "hardChecks": ["source_traceable_after_compact", "slide3_updated_only"] },
+    { "id": "C06", "tier": "cross_file", "domain": "office", "holdout": true, "prompt": "合并多部门预算表并对照制度文档标注超标项，生成高管汇报 PPT", "inputs": ["dept_a.xlsx", "dept_b.xlsx", "policy.docx", "exec_tpl.pptx"], "hardChecks": ["reconciliation_exact", "render_verified"] },
+
+    { "id": "H01", "tier": "hybrid", "domain": "hybrid", "holdout": false, "prompt": "阅读本项目源码并生成面向管理层的架构说明 Markdown 与汇报 PPT", "inputs": ["src/", "template.pptx"], "hardChecks": ["accurate_module_names", "editable_ppt"] },
+    { "id": "H02", "tier": "hybrid", "domain": "hybrid", "holdout": false, "prompt": "编写数据清洗脚本处理 CSV 日志并将汇总结果写入分析简报", "inputs": ["raw_events.csv"], "hardChecks": ["script_runnable", "numbers_reconciled"] },
+    { "id": "H03", "tier": "hybrid", "domain": "hybrid", "holdout": false, "prompt": "对比两版接口文档与源码实现，输出差异清单表格", "inputs": ["ARCHITECTURE.md", "src/service.ts"], "hardChecks": ["no_fabricated_diffs"] },
+    { "id": "H04", "tier": "hybrid", "domain": "hybrid", "holdout": false, "prompt": "从工单导出 CSV 统计缺陷分布并给出修复优先级建议文档", "inputs": ["issues.csv", "src/"], "hardChecks": ["counts_exact"] },
+    { "id": "H05", "tier": "hybrid", "domain": "hybrid", "holdout": true, "prompt": "根据 RPC Schema 自动生成客户端对接说明文档并检查字段一致性", "inputs": ["src/service.ts"], "hardChecks": ["all_methods_covered"] },
+    { "id": "H06", "tier": "hybrid", "domain": "hybrid", "holdout": true, "prompt": "汇总评测结果 JSON 生成对比简报与复盘 PPT 页", "inputs": ["eval_results.json", "template.pptx"], "hardChecks": ["metrics_exact", "slide_verified"] }
+  ]
+}

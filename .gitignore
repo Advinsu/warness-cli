@@ -1,0 +1,13 @@
+node_modules/
+.warness/
+.env
+.env.*
+.idea/
+.vscode/
+dist/
+__pycache__/
+*.pyc
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
