@@ -1,3 +1,4 @@
+// 产物批量回滚与工作区文件整理（预览/应用/撤销），基于 SHA-256 校验防外部修改覆盖。
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -154,6 +155,7 @@ export function createArtifactManager(
       const src = resolveWorkspacePath(wsPath, m.from);
       const dst = resolveWorkspacePath(wsPath, m.to);
       for (const path of [src.absPath, dst.absPath]) {
+        // Windows 文件系统大小写不敏感，重叠路径检查需先折算为小写
         const key = process.platform === 'win32' ? path.toLowerCase() : path;
         if (usedPaths.has(key)) throw new ArtifactError(-32023, 'OVERLAPPING_MOVE_PATHS', { path });
         usedPaths.add(key);
@@ -194,6 +196,8 @@ export function createArtifactManager(
     const allowed = undo ? ['completed', 'undoing'] : ['previewed', 'running'];
     if (!allowed.includes(op.status)) throw new ArtifactError(-32022, 'INVALID_OPERATION_STATE');
 
+    // 移动拆分为「带幂等 requestId 写入目标 + 记录删除源路径」两步，撤销时逆序执行；
+    // 若中途崩溃重试，通过 receipt 判断目标是否已落盘，避免重复写入或误报外部修改冲突。
     const pending = items.filter(i => undo ? i.status === 'done' : i.status !== 'done');
     if (undo) pending.reverse();
     const paths = new Set<string>();

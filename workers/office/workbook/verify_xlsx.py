@@ -21,6 +21,7 @@ def handle_verify_workbook(params: Dict[str, Any]) -> Dict[str, Any]:
     recalc_checked = False
 
     if openpyxl is not None:
+        # 同步对照 data_only=True（缓存结果）与 data_only=False（原始公式），定位缺缓存值或已有错误码的单元格
         wb_val = openpyxl.load_workbook(path, data_only=True, read_only=True)
         wb_frm = openpyxl.load_workbook(path, data_only=False, read_only=True)
         try:
@@ -44,6 +45,7 @@ def handle_verify_workbook(params: Dict[str, Any]) -> Dict[str, Any]:
     soffice = find_soffice()
     if soffice and params.get("recalculate", True):
         with tempfile.TemporaryDirectory() as tmpdir:
+            # 每次调用分配独立 UserInstallation 目录，避免并行校验时多个 soffice 进程抢占同一份配置锁
             profile_uri = (Path(tmpdir) / "profile").as_uri()
             proc = subprocess.run(
                 [soffice, "-env:UserInstallation=" + profile_uri, "--headless", "--convert-to", "xlsx", "--outdir", tmpdir, path],

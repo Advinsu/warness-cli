@@ -25,11 +25,13 @@ def load_graph(path, member=None):
                 raise ValueError("Specify a graph member. Candidates: " + ", ".join(names[:12]))
             member = names[0]
         with archive.open(member) as stream:
+            # 多读 1 字节作为超限哨兵，避免 zip bomb 解压耗尽 sidecar 内存
             payload = stream.read(MAX_GRAPH_BYTES + 1)
         if len(payload) > MAX_GRAPH_BYTES:
             raise ValueError("Graph member exceeds 8 MiB")
     graph = json.loads(payload)
     nodes = {n["id"]: n for n in graph["nodes"]}
+    # 剔除端点缺失的悬空边，避免后续布局按 id 索引时 KeyError
     edges = [edge for edge in graph["edges"] if edge["source"] in nodes and edge["target"] in nodes]
     return graph, nodes, edges, member
 
@@ -55,6 +57,8 @@ def read_graph(p):
 
 @lru_cache(maxsize=32)
 def font(size, bold=False):
+    # 优先使用 Windows 微软雅黑/黑体，并补充 Linux/Docker 常见的 Noto CJK 与文泉驿字体回退，
+    # 否则 Pillow 默认位图字体无法渲染中文（会出现乱码/方块）
     root = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     for path in [
         root / ("msyhbd.ttc" if bold else "msyh.ttc"),
@@ -113,6 +117,7 @@ def render_graph(p):
         for edge in adjacent:
             groups[edge["type"]].append(edge)
         selected = []
+        # 按关系类型轮询抽样而非直接截断前 5 条，避免单一高频边类型占满整个局部视图
         while len(selected) < min(5, len(adjacent)):
             for bucket in groups.values():
                 if bucket and len(selected) < 5:
@@ -157,6 +162,7 @@ def render_graph(p):
         text(56, 82, f"节点总数 {len(nodes)}   |   关系总数 {len(edges)}   |   类型数 {len(counts)}", 27, muted)
         box(500, 146, 600, 122, colors[0], root["label"] if root else title, root["id"] if root else member, filled_header=True)
         citations = []
+        # 先绘全部正交连线、再绘节点卡片，保证连线落在底层而不遮挡卡片边框与文字
         for i, (n, e) in enumerate(top):
             x, y = 56 + (i % 3) * 504, 344 + (i // 3) * 198
             draw.line([(800, 268), (800, 304 + (i // 3) * 20), (x + 240, 304 + (i // 3) * 20), (x + 240, y)], fill="#94A3B8", width=4)

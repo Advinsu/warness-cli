@@ -1,3 +1,4 @@
+// 非交互子命令实现：本地 Office 结构检查、任务流式监听、单次 PPT 生成、断点续跑及底层 RPC/工具调试。
 import { randomUUID } from 'node:crypto';
 import { extname, resolve } from 'node:path';
 import { RpcClient, TERMINAL_EVENT_KINDS } from '../rpc/client.ts';
@@ -89,6 +90,7 @@ export async function watch(args: string[]) {
       }
       if (TERMINAL_EVENT_KINDS.has(ev.kind)) {
         if (ev.kind === 'run.failed' || ev.kind === 'run.interrupted') process.exitCode = 1;
+        // 延迟到微任务结束清理，确保 subscribeRun 返回并赋值给 sub 后再执行退订
         queueMicrotask(() => { void finish(); });
       }
     });

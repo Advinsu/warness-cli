@@ -57,6 +57,7 @@ def analyze_presentation(prs: Any) -> List[Dict[str, Any]]:
             rx, by = (shape.left + shape.width) / slide_w, (shape.top + shape.height) / slide_h
             wf, hf = rx - lx, by - ty
 
+            # 允许微小的亚毫米级舍入/描边外扩容差（1 pt = 12700 EMU），只拦截真正的出界元素
             if shape.left < -10000 or shape.top < -10000 or (shape.left + shape.width) > slide_w + 50000 or (shape.top + shape.height) > slide_h + 50000:
                 issues.append({"slideNumber": s_idx, "shapeIndex": sh_idx, "kind": "OUT_OF_BOUNDS", "message": f"第 {s_idx} 页元素 {shape.name} 超出页面边界"})
             if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
@@ -94,6 +95,7 @@ def analyze_presentation(prs: Any) -> List[Dict[str, Any]]:
             if target_rings == 0:
                 issues.append({"slideNumber": s_idx, "kind": "OPAQUE_MARKER_OCCLUSION", "message": f"第 {s_idx} 页使用了实心圆中心打点，请改用镂空靶环或取消打点"})
 
+        # 检测单行大标题是否略超框宽（101%–118%）：渲染后末尾 1–2 字会孤立折到第二行，破坏视觉节奏
         for lx, ty, rx, by, sh, txt in text_boxes:
             if ty > 0.70 or "\n" in txt:
                 continue
@@ -117,6 +119,7 @@ def analyze_presentation(prs: Any) -> List[Dict[str, Any]]:
                 if not overflow_reported and tm["heightPt"] > ((cy2 - tty) * slide_h) / 12700.0 - 1.5:
                     overflow_reported = True
                     issues.append({"slideNumber": s_idx, "shape": c_sh.name, "kind": "CARD_TEXT_OVERFLOW", "message": f"第 {s_idx} 页卡片文字高度超出卡片下边框，请精简该卡片正文词句"})
+            # 窄高卡片（高度 ≥50% 且宽度 ≤45%）若文字只占上半截，下半截大片空洞会显版面失衡
             if not sparse_reported and c_h >= 0.50 and c_w <= 0.45:
                 fill_ratio = max_reach_pt / max(c_h_pt, 1.0)
                 if fill_ratio < (0.48 if c_h >= 0.60 else 0.36):
@@ -189,6 +192,7 @@ def _review_rendered_text(pdf: str, prs: Any, issues: list) -> str:
     for number, (page, slide) in enumerate(zip(pages, prs.slides), 1):
         text, line_records, _ = page
         boxes = [r["bbox"] for r in line_records]
+        # 用实际渲染出的 PDF 文本与行 bbox 交叉复核：先查段落漏字/被裁，再查不同行 bbox 重叠压字
         normalize = lambda v: "".join(ch for ch in v if not ch.isspace() and ch not in "→←↔—")
         visible = normalize(text)
         for shape in slide.shapes:
@@ -215,6 +219,7 @@ def handle_verify_ppt(params: Dict[str, Any]) -> Dict[str, Any]:
     soffice = find_soffice()
     if soffice and params.get("renderPdf", True):
         with tempfile.TemporaryDirectory() as tmpdir:
+            # 独立 UserInstallation 临时目录隔离 LibreOffice 进程锁，避免并发 QA 时静默失败
             profile_uri = (Path(tmpdir) / "profile").as_uri()
             proc = subprocess.run([soffice, "-env:UserInstallation=" + profile_uri, "--headless", "--convert-to", "pdf", "--outdir", tmpdir, path], capture_output=True, text=True, timeout=60)
             pdf = os.path.join(tmpdir, os.path.splitext(os.path.basename(path))[0] + ".pdf")

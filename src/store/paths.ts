@@ -1,3 +1,4 @@
+// 工作区路径沙箱校验与原子文件写入工具，防御路径穿越、符号链接逃逸与半写文件损坏。
 import { createHash, randomUUID } from 'node:crypto';
 import {
   existsSync,
@@ -54,6 +55,8 @@ export function resolveWorkspacePath(workspacePath: string, inputRelPath: string
     throw new ArtifactError(-32020, 'PATH_OUTSIDE_WORKSPACE');
   }
 
+  // 目标文件或父目录尚未创建时，向上回溯到最近存在的祖先目录做 realpath 校验，
+  // 防止攻击者通过工作区内的符号链接或 Windows 目录 Junction 逃逸到外部目录写入。
   let probe = candidate;
   const tailSegments: string[] = [];
   while (!existsSync(probe)) {
@@ -96,6 +99,7 @@ export function atomicWriteFile(targetPath: string, data: Buffer, exclusive = fa
   try {
     writeFileSync(tmpPath, data);
     if (exclusive) {
+      // 独占创建：用硬链接 linkSync 替代 renameSync，若目标已被并发创建则原子失败而不覆盖
       linkSync(tmpPath, targetPath);
       unlinkSync(tmpPath);
     } else {

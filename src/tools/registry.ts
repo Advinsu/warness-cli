@@ -1,3 +1,4 @@
+// 统一工具注册表：汇聚 core/coding/office 工具包，并按能力开关与只读白名单适配为 pi-agent 工具协议。
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ArtifactManager } from '../store/organize.ts';
@@ -67,6 +68,7 @@ export function createToolRegistry(deps: {
 
   function wrapPiTool(t: ToolDefinition, ctx: ToolContext) {
     return {
+      // OpenAI Function Calling 工具名不允许含点号，暴露给模型时映射为双下划线
       name: t.name.replaceAll('.', '__'),
       label: t.name,
       description: t.description,
@@ -108,6 +110,8 @@ export function createToolRegistry(deps: {
 
   function toPiTools(ctx: ToolContext, packs?: ToolPack[]) {
     const allowed = new Set<ToolPack>(packs ?? ['core', 'coding', 'office']);
+    // 按模型视觉能力、外网策略和已解锁工具包做动态裁剪：
+    // 仅当 office 未解锁且运行时支持热加载时才暴露 `office.enable`，减少无效工具 schema 干扰。
     return Array.from(tools.values())
       .filter(t => !['office.ppt.preview', 'office.image.preview', 'office.ppt.review_pages'].includes(t.name) || ctx.supportsImages)
       .filter(t => t.name !== 'office.ppt.audit' || Boolean(ctx.reviewSlides))

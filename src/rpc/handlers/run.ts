@@ -1,3 +1,4 @@
+// 核心运行调度处理器：负责 `message.send`、`run.resume`、流式事件持久化、人工澄清闭环及工具包动态热解锁。
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
@@ -56,6 +57,7 @@ export function registerRunHandlers(ctx: RpcContext) {
         db.prepare('INSERT INTO messages VALUES(?,?,?,?)').run(assistantMsgId, runId, 'assistant', JSON.stringify(answer));
 
         if (r.baseBranchId) {
+          // CAS 校验分支头指针，避免并发回滚/切分支后把旧 run 的回复误挂到已分叉的分支上
           const b = db.prepare('SELECT headMessageId FROM branches WHERE id=?').get(r.baseBranchId) as { headMessageId: string | null } | undefined;
           if ((b?.headMessageId ?? null) !== (r.baseHeadMessageId ?? null)) {
             db.prepare("UPDATE runs SET status='failed' WHERE id=?").run(runId);
@@ -207,6 +209,7 @@ export function registerRunHandlers(ctx: RpcContext) {
       runExploreSubAgent,
       enableToolPack(pack: ToolPack) {
         activePacks.add(pack);
+        // 通过运行时注入的 dynamicUpdater 在不中断当前会话的前提下热刷新 Agent 工具列表
         const refreshed = toolRegistry.toPiTools(toolCtx, Array.from(activePacks));
         getDynamicUpdater()?.(refreshed);
         event(runId, 'run.configuration', { unlockedPack: pack, toolPacks: Array.from(activePacks) });
@@ -239,6 +242,7 @@ export function registerRunHandlers(ctx: RpcContext) {
   }) {
     const { runId, profile, key, transcript, content, systemPrompt, piTools, resumeMessages, controller, setDynamicUpdater } = opts;
     running.set(runId, controller);
+    // 节流缓冲 thinking.delta（满 64 字符或间隔 120ms 才刷入一次事件表），避免逐 token 落盘造成 SQLite 写放大
     let thinkingBuf = '';
     let thinkingFlushAt = 0;
     const flushThinking = () => {
@@ -270,6 +274,7 @@ export function registerRunHandlers(ctx: RpcContext) {
         },
         onMessage: msg => {
           if (msg.role !== 'assistant' && msg.role !== 'toolResult') return;
+          // run_items 用于断点续跑与历史引用，剥离 thinking 块既节省存储也避免跨模型续跑时协议不兼容
           const record = { ...msg, content: msg.content.filter((part: any) => part.type !== 'thinking') };
           db.prepare('INSERT INTO run_items(runId,role,payload) VALUES(?,?,?)').run(runId, msg.role, JSON.stringify(record));
         },
@@ -317,6 +322,7 @@ export function registerRunHandlers(ctx: RpcContext) {
   }), z.strictObject({ runId: id, messageId: id }), p => {
     const s = session(p.sessionId);
     const ws = workspace(s.workspaceId);
+    // 按 (sessionId, requestId) 做幂等去重：同参数重试返回原 runId，内容不一致则报冲突
     const existing = db.prepare(
       "SELECT runs.id AS runId, profileId, messages.id AS messageId, messages.content FROM runs JOIN messages ON runs.id=messages.runId WHERE sessionId=? AND requestId=? AND role='user'"
     ).get(p.sessionId, p.requestId);

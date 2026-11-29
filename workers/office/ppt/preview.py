@@ -94,6 +94,8 @@ def handle_ppt_render(params: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _render_pptx_slides_via_soffice(pptx_path: Path, slide_numbers: List[int], directory: Path):
+    # LibreOffice `--convert-to png` 对单个 .pptx 只导出第 1 页；
+    # 无 PyMuPDF 走 PDF 光栅化路径时，需将目标页逐页拆成单页临时 .pptx 再批量转换
     base_prs = Presentation(str(pptx_path))
     total = len(base_prs.slides)
     if any(n < 1 or n > total for n in slide_numbers):
@@ -167,6 +169,7 @@ def preview_deck(params: Dict[str, Any]):
             pymupdf, has_pymupdf = None, False
 
         if has_pymupdf:
+            # 独立 UserInstallation 目录隔离 LibreOffice 用户配置锁，防止并发预览/校验进程互锁失败
             subprocess.run([find_soffice() or "soffice", "-env:UserInstallation=" + (directory / "profile").as_uri(), "--headless", "--convert-to", "pdf", "--outdir", tmp, str(path)], check=True, capture_output=True, timeout=75)
             with pymupdf.open(directory / (path.stem + ".pdf")) as doc:
                 total = len(doc)

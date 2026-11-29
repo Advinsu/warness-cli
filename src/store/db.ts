@@ -1,3 +1,4 @@
+// SQLite 状态库初始化、WAL 模式配置、增量 Schema 迁移以及事务提交后事件派发。
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,6 +16,7 @@ export const CURRENT_SCHEMA_VERSION = 7;
 
 export function openStore(home: string) {
   const db = new DatabaseSync(join(home, 'warness.sqlite'));
+  // 开启 WAL 提升并发读写吞吐；active_session 部分唯一索引在数据库层硬保证同一会话同时只有一个 running 任务
   db.exec(`
     PRAGMA journal_mode=WAL;
     PRAGMA foreign_keys=ON;
@@ -45,6 +47,8 @@ export function openStore(home: string) {
     return () => { listeners.delete(listener); };
   }
 
+  // 使用 BEGIN IMMEDIATE 提前获取写锁避免并发升级死锁；
+  // 事务内产生的事件先缓存在 batch 中，仅在 COMMIT 成功后才向订阅者派发，防止暴露已回滚的脏事件。
   function atomic<T>(action: () => T): T {
     db.exec('BEGIN IMMEDIATE');
     const batch: StoredEvent[] = [];
@@ -247,6 +251,7 @@ export function openStore(home: string) {
 
   migrate();
 
+  // 启动恢复：上次进程异常退出时遗留的 running 任务统一标记为 interrupted，方便用户执行 run.resume
   atomic(() => {
     for (const row of db.prepare("SELECT id FROM runs WHERE status='running'").all()) {
       event(String(row.id), 'run.interrupted');

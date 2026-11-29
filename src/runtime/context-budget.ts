@@ -1,3 +1,4 @@
+// 上下文窗口预算控制器：超限时先折叠大体积 toolResult，再在安全轮次边界切分并滚动摘要旧前缀。
 export interface BudgetOptions {
   contextWindow: number;
   maxTokens: number;
@@ -17,6 +18,7 @@ export async function fitContext(
       ? { type: 'image', mimeType: value.mimeType }
       : value;
 
+  // 按 UTF-8 字节数 / 2 粗估文本 token（兼容中英文偏保守估算），每张图片固定按 2048 token 计入预算
   function estimate(value: unknown) {
     let imageCount = 0;
     const serialized = JSON.stringify(value, (key, part) => {
@@ -54,6 +56,7 @@ export async function fitContext(
     };
   });
 
+  // 仅在 user 消息或紧随 toolResult 的 assistant 处截断，绝不拆散 toolCall 与 toolResult 配对
   let cut = 0;
   const latestUser = projected.findLastIndex(m => m.role === 'user');
   for (let i = 1; i < projected.length && estimate(projected.slice(cut)) + fixed > budget; i++) {
@@ -62,6 +65,7 @@ export async function fitContext(
     }
   }
   let kept = projected.slice(cut);
+  // 无论截断多深都保留最近一条用户输入，防止模型丢失当前轮次的原始诉求
   if (latestUser >= 0 && latestUser < cut) kept.unshift(projected[latestUser]);
   if (cut) {
     const prefix = JSON.stringify(projected.slice(0, cut), withoutImageData);

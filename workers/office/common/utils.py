@@ -18,6 +18,7 @@ def col_letter_to_index(col: str) -> int:
 
 
 def index_to_col_letter(idx: int) -> str:
+    # Excel 列标是无零位的 1-based 26 进制（A=1..Z=26, AA=27），每轮需先减 1 再取模
     letters = []
     while idx > 0:
         idx, rem = divmod(idx - 1, 26)
@@ -51,6 +52,7 @@ def serialize_val(val: Any) -> Any:
 
 
 def detect_unit_hints(rows: List[List[Any]]) -> List[str]:
+    # 仅扫描前 5 行标题/表头区，避免正文偶发符号被误判为全表量纲
     hints: List[str] = []
     unit_pattern = re.compile(r"(万元|亿元|元|人民币|RMB|USD|美元|千|%|件|台|吨|kg|人数)")
     for r in rows[:5]:
@@ -63,6 +65,7 @@ def detect_unit_hints(rows: List[List[Any]]) -> List[str]:
 
 
 def to_number(val: Any) -> Optional[float]:
+    # bool 是 int 的子类，必须显式排除，防止布尔标志列被误当 0/1 参与数值聚合
     if isinstance(val, (int, float)) and not isinstance(val, bool):
         return float(val)
     if isinstance(val, str):
@@ -81,6 +84,7 @@ def find_soffice() -> Optional[str]:
         found = shutil.which(candidate)
         if found:
             return found
+    # Windows 安装 LibreOffice 通常不写入 PATH；优先调用 soffice.com 控制台入口以正确等待子进程退出
     win_default = r"C:\Program Files\LibreOffice\program\soffice.com"
     if os.path.isfile(win_default):
         return win_default
@@ -108,9 +112,11 @@ def blend(hex_a: str, hex_b: str, weight_b: float) -> str:
 
 
 def luminance(hex_str: str) -> float:
+    # BT.601 感知亮度（0-255），用于判断背景明暗以决定文字反白或对比度修正
     r, g, b = hex_to_rgb(hex_str)
     return 0.299 * r + 0.587 * g + 0.114 * b
 
 
 def visual_em(text: str) -> float:
+    # 无字形引擎时的快速宽度估算：CJK 全角按 1.02em、ASCII 半角按 0.56em 折算
     return sum(1.02 if ord(c) > 127 else 0.56 for c in str(text or "") if c not in "\r\n")

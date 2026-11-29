@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import requests
 from PIL import Image, ImageOps
 
+# 屏蔽国内外带可见水印的商业图库域名，避免生成的演示文稿出现侵权水印图
 WATERMARK_BLOCKLIST = (
     "shutterstock.", "gettyimages.", "istockphoto.", "123rf.", "depositphotos.",
     "dreamstime.", "alamy.", "veer.com", "vcg.com", "nipic.com", "699pic.com",
@@ -133,11 +134,13 @@ def _download_and_normalize(url: str, min_w: int = 680, min_h: int = 380, max_px
         if resp.status_code != 200:
             return None
         raw = resp.raw.read(12 * 1024 * 1024 + 1, decode_content=True)
+        # 过滤 <8 KiB 的占位/报错小图与 >12 MiB 的超大原图
         if len(raw) > 12 * 1024 * 1024 or len(raw) < 8192:
             return None
         with Image.open(io.BytesIO(raw)) as im:
             im = ImageOps.exif_transpose(im)
             w, h = im.size
+            # 限制宽高比在 [0.55, 3.4]，排除细长广告横幅或竖条拼接图
             if w < min_w or h < min_h or not (0.55 <= w / float(max(1, h)) <= 3.4):
                 return None
             if max(w, h) > max_px:
@@ -145,6 +148,7 @@ def _download_and_normalize(url: str, min_w: int = 680, min_h: int = 380, max_px
                 w, h = max(1, int(round(w * sc))), max(1, int(round(h * sc)))
                 im = im.resize((w, h), getattr(getattr(Image, "Resampling", Image), "LANCZOS"))
             out = io.BytesIO()
+            # 统一转码为 RGB PNG，规避 WebP/CMYK/渐进式 JPEG 导致 python-pptx 嵌入失败或偏色
             im.convert("RGB").save(out, format="PNG", optimize=True)
             return out.getvalue(), w, h
     except Exception:
@@ -158,6 +162,7 @@ def search_and_fetch_web_image(params: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError("Missing image search query")
     min_w, min_h = int(params.get("minWidth") or 720), int(params.get("minHeight") or 420)
     q_open = en_query or query
+    # 优先检索 CC/开放协议图源（Openverse、Wikimedia），再降级到去水印过滤的 Bing 摄影图
     candidates = _search_openverse(q_open, 6) + _search_wikimedia(q_open, 5) + _search_bing_filtered(query, 10)
     if en_query and en_query.lower() != query.lower():
         candidates.extend(_search_bing_filtered(en_query, 6))

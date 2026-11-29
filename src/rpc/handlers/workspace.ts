@@ -1,3 +1,4 @@
+// 工作区、会话、分支列表以及模型 Profile 配置（含内存级密钥托管）的 RPC 处理器。
 import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
 import { z } from 'zod';
@@ -19,6 +20,7 @@ export function registerWorkspaceAndModelHandlers(ctx: RpcContext) {
   add('workspace.create', z.strictObject({ path: id }), workspaceResult, ({ path }) => {
     let canonical: string;
     try {
+      // 使用 native realpath 统一规范化大小写与符号链接/Junction，保证同一目录不会重复建工作区
       canonical = realpathSync.native(path);
       if (!statSync(canonical).isDirectory()) throw Error();
     } catch {
@@ -68,6 +70,7 @@ export function registerWorkspaceAndModelHandlers(ctx: RpcContext) {
 
   add('model.configure', profileParams, profileResult, ({ apiKey, ...config }) => {
     if (config.maxTokens > config.contextWindow) throw new Fault(-32602, 'INVALID_TOKEN_LIMIT');
+    // SQLite 仅持久化非敏感模型参数，apiKey 严格保留在进程内存 secrets Map 中不落盘
     db.prepare('INSERT INTO profiles VALUES(?,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config')
       .run(config.id, JSON.stringify(config));
     secrets.set(config.id, apiKey);

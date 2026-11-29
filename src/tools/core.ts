@@ -1,3 +1,4 @@
+// Core 基础工具包：用户澄清 (`run.ask_user`)、历史项分页重读、任务账本 (`task.plan`)、只读调研子代理及 `office.enable` 热解锁。
 import { z } from 'zod';
 import { readSessionPlan, type PlanItem } from '../runtime/policy.ts';
 import { ToolError, type ToolContext, type ToolDeps } from './types.ts';
@@ -56,12 +57,14 @@ export function registerCoreTools({ db, register }: ToolDeps) {
     resultSchema: z.unknown(),
     async execute(p, ctx) {
       if (!ctx.runId) throw new ToolError(-32004, 'RUN_REQUIRED');
+      // 权限边界：仅允许读取当前 run 自身或所属分支可见历史上的 run_items，防止跨会话越权访问
       const row = db.prepare(`SELECT i.id,i.payload
         FROM run_items i JOIN runs active ON active.id=?
         WHERE i.id=? AND (i.runId=active.id OR EXISTS(
           SELECT 1 FROM branch_messages bm JOIN messages m ON m.id=bm.messageId
           WHERE bm.branchId=active.baseBranchId AND m.runId=i.runId AND m.role='assistant'))`).get(ctx.runId, p.itemId);
       if (!row) throw new ToolError(-32004, 'NOT_FOUND');
+      // 剥离大体积 base64 图像数据，引导模型按需重新调用预览工具，防止再次撑爆上下文
       const payload = JSON.stringify(JSON.parse(String(row.payload)), (_key, value) =>
         value?.type === 'image' && typeof value.data === 'string'
           ? { type: 'image', mimeType: value.mimeType, reopenWith: 'Use the original image or slide preview tool with the source identified in details.' }

@@ -1,3 +1,4 @@
+// Skill 发现与加载器：合并内置技能与工作区 `.warness/skills/` 自定义技能（同名时工作区优先覆盖）。
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

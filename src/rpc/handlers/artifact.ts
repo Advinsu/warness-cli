@@ -1,3 +1,4 @@
+// 产物版本管理、目录整理（preview/apply/undo）、工具注册表、技能以及计算/校验记录的 RPC 处理器。
 import { z } from 'zod';
 import { listSkills, loadSkill } from '../../runtime/skills.ts';
 import { anyObject, Fault, id, type RpcContext } from '../types.ts';

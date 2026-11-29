@@ -1,3 +1,4 @@
+// 检查点、分支派生 (`session.fork`) 与两阶段回滚 (`rollback.preview` / `rollback.apply`) RPC 处理器。
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -121,6 +122,7 @@ export function registerRollbackHandlers(ctx: RpcContext) {
       expectedHeadMessageId: string | null; targetHeadMessageId: string | null;
       scope: 'conversation' | 'artifacts' | 'all'; planJson: string; status: string; resultJson: string | null;
     };
+    // 幂等重放：已应用过的回滚计划直接返回初次执行结果
     if (planRow.status === 'applied' && planRow.resultJson) {
       return JSON.parse(planRow.resultJson);
     }
@@ -152,6 +154,7 @@ export function registerRollbackHandlers(ctx: RpcContext) {
         }
         const suffix = msgs.filter(m => Number(m.seq) > targetSeq);
         if (suffix.length) {
+          // 非破坏性回滚：把被截断的旧分支完整归档为只读保留分支，便于后续审计或再次派生
           preservedBranchId = randomUUID();
           db.prepare('INSERT INTO branches(id,sessionId,parentBranchId,parentMessageId,headMessageId,title,archived,createdAt) VALUES(?,?,?,?,?,?,1,?)')
             .run(preservedBranchId, planRow.sessionId, activeBranch.id, planRow.targetHeadMessageId, activeBranch.headMessageId, '回滚保留分支', now);

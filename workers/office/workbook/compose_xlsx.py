@@ -30,6 +30,7 @@ def handle_workbook_compose(params: Dict[str, Any]) -> Dict[str, Any]:
     sheet_summaries = []
 
     for s_spec in sheets_spec:
+        # Excel 工作表名硬限制 31 字符，超长截断避免 openpyxl 报 warning 或破坏文件结构
         ws = wb.create_sheet(title=str(s_spec["name"])[:31])
         headers: List[str] = s_spec["headers"]
         rows: List[List[Any]] = s_spec.get("rows") or []
@@ -105,6 +106,7 @@ def handle_workbook_compose(params: Dict[str, Any]) -> Dict[str, Any]:
                     c.alignment = Alignment(horizontal="center", vertical="center")
                 else:
                     col_nums = [r[c_idx - 1] for r in rows if c_idx - 1 < len(r) and isinstance(r[c_idx - 1], (int, float)) and not isinstance(r[c_idx - 1], bool)]
+                    # 百分比/比率列直接求和或算术平均在业务上失真，合计行留 "-" 占位
                     if col_nums and "%" not in h_name and "率" not in h_name:
                         c.value = f"={fn_name}({col_let}{data_start}:{col_let}{data_end})"
                         c.alignment = Alignment(horizontal="right", vertical="center")
@@ -131,7 +133,9 @@ def handle_workbook_compose(params: Dict[str, Any]) -> Dict[str, Any]:
     wb.save(buf)
     raw_bytes = buf.getvalue()
 
-    # Populate formula cached values via headless LibreOffice when available so verify.workbook passes cleanly
+    # openpyxl 写入公式时不会计算缓存值（<v> 为空），通过无头 LibreOffice 转存一次把计算结果写回缓存，
+    # 这样下游 verify_xlsx.py（data_only=True）和无公式引擎的读取器都能直接拿到数值；
+    # 独立 -env:UserInstallation= 临时目录用于隔离 LibreOffice 配置文件锁，防止并发任务互锁失败
     soffice = find_soffice()
     if has_any_formula and soffice:
         with tempfile.TemporaryDirectory() as tmpdir:

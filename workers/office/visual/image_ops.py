@@ -8,6 +8,7 @@ from PIL import Image, ImageOps
 
 def preview_image(params: Dict[str, Any]) -> Dict[str, Any]:
     with Image.open(params["path"]) as image:
+        # 先纠正 EXIF 旋转再缩略，确保预览朝向与后续裁切的归一化坐标一致
         preview = ImageOps.exif_transpose(image)
         preview.thumbnail((1100, 1100))
         image_bytes = io.BytesIO()

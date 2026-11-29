@@ -1,3 +1,4 @@
+// Coding 工具包：受工作区沙箱约束的文件读写/编辑/检索，以及带输出截断和超时的 Shell 命令执行。
 import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
@@ -26,6 +27,7 @@ function runShellCommand(command: string, cwd: string, timeoutMs: number): Promi
     const child = spawn(shellBin, shellArgs, {
       cwd,
       windowsHide: true,
+      // 关闭 stdin 并注入 CI=1，避免测试框架或 CLI 工具进入交互等待导致挂死
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, CI: '1' }
     });
@@ -250,6 +252,7 @@ export function registerCodingTools({ artifacts, register }: ToolDeps) {
             walk(full);
           } else if (entry.isFile()) {
             const st = statSync(full);
+            // 跳过超 512KB 大文件与含 NUL 字节的二进制文件，避免全文检索卡顿或输出乱码
             if (st.size > 512 * 1024) continue;
             const buf = readFileSync(full);
             if (buf.includes(0)) continue;

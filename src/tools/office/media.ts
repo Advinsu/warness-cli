@@ -1,3 +1,4 @@
+// Office 图像与商务图表工具集：本地图片预览/裁剪、受策略管控的联网搜图以及出版级统计图渲染。
 import { z } from 'zod';
 import { resolveWorkspacePath } from '../../store/paths.ts';
 import { relPathSchema, requireWorkspace, ToolError, type ToolDeps } from '../types.ts';
@@ -52,6 +53,7 @@ export function registerMediaTools({ artifacts, officeWorker, register }: ToolDe
     }),
     resultSchema: z.unknown(),
     async execute(p, ctx) {
+      // 二次兜底：即使绕过 toPiTools 通过 tool.invoke 直接调用，也严格遵守禁网搜图策略
       if (ctx.allowWebImages === false) {
         throw new ToolError(-32004, 'WEB_IMAGE_SEARCH_DISABLED_BY_USER', {
           reason: 'The user or workspace policy disabled web image search for this run. Use local assets, native charts, or office.visual.render instead.'

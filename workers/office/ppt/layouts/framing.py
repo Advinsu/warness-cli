@@ -11,6 +11,8 @@ from ppt.canvas import SlideCanvas
 
 
 def iter_leaf_bounds(shapes, width: int, height: int, gx=0, gy=0, gw=None, gh=None, cx=0, cy=0, cw=None, ch=None):
+    # OOXML 组合形状（GROUP）的子元素使用组内局部坐标系（chOff/chExt），
+    # 需逐层仿射换算到整页归一化坐标，才能准确探测母版 Logo/装饰块的真实落点
     for sh in shapes:
         try:
             sx, sy, sw, sh_h = sh.left, sh.top, sh.width, sh.height
@@ -97,6 +99,7 @@ def render_cover(cv: SlideCanvas, spec: Dict[str, Any], reference):
     sec_raw = (spec.get("section") or "").strip()
     sec_lines = [s.strip() for s in re.split(r"[\n｜|]", sec_raw) if s.strip()] if sec_raw else []
 
+    # 区分三类常见封面母版：1) 上浅下深双色带（上眉标深色、下主标题反白）；2) 全深色/大图底（全反白）；3) 浅底极简（深色字）
     if light_main and not full_dark:
         if sec_lines:
             brow_w = max(0.30, upper_right - 0.05)
@@ -168,6 +171,7 @@ def render_section_toc(cv: SlideCanvas, spec: Dict[str, Any], toc_ref_slide, toc
 
 def render_closing(cv: SlideCanvas, spec: Dict[str, Any], layout_source):
     dark_closing = cv.is_dark_theme or any(_owner_has_dark_fill_in_band(ow, cv.width, cv.height, 0.25, 0.75) for ow in (layout_source.slide_layout, layout_source.slide_layout.slide_master)) or (layout_source._element.cSld.bg is not None)
+    # 扫描封底母版左右装饰块收缩安全水平区间；若底层为全屏图且右侧有装饰，则将文字收拢至右半视觉重心
     left_bound, right_bound = 0.08, 0.92
     for owner in (layout_source, layout_source.slide_layout, layout_source.slide_layout.slide_master):
         for lx, ty, rx, by, dec in iter_leaf_bounds(owner.shapes, cv.width, cv.height):

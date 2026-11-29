@@ -1,3 +1,5 @@
+// 终端样式、启动 Banner 与会话元信息卡片渲染。
+// 遵循 NO_COLOR 约定，非 TTY（如管道重定向）时自动剥离 ANSI 转义码。
 const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR);
 
 export const style = {

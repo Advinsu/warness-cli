@@ -1,3 +1,4 @@
+// 运行事件拉取 (`events.read`) 与实时订阅 (`events.subscribe` / `events.unsubscribe`) 处理器。
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { StoredEvent } from '../../store/db.ts';
@@ -59,6 +60,8 @@ export function registerEventHandlers(ctx: RpcContext) {
         if (!ok) cleanup();
       }
 
+      // 先注册内存监听器并锁定当前数据库高水位，再在微任务中分页回放历史事件，最后刷出期间缓冲的实时事件；
+      // 配合 deliver 的 lastSentCursor 去重，保证历史与实时无缝衔接且严格递增不丢不重。
       removeListener = onEvent(item => {
         if (!active || item.runId !== p.runId) return;
         if (replaying) buffer.push(item);

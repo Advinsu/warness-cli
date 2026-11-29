@@ -20,6 +20,7 @@ def render_flow(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: floa
     flow_avail_h = (c_h * 0.62) if summary_card else c_h
     max_body_len = max((len(it.get("body") or "") for it in items), default=0)
     if rows_n == 1 and not summary_card:
+        # 单行流程卡按文案长度自适应高度并置于 38% 视觉重心，防止拉满整页高度导致卡片下半截大片留白
         ch = min(flow_avail_h, max(0.40, 0.25 + (max_body_len / max(8.0, cw * 55.0)) * 0.052))
         start_y = c_top + (flow_avail_h - ch) * 0.38
     else:
@@ -48,6 +49,7 @@ def render_flow(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: floa
         fit_f_pt = 9.5 if len(item.get("body") or "") > 50 or summary_card else 10.0
         cv.add_text(cx + 0.012, body_top, cw - 0.024, max(0.04, (cy + ch) - body_top - 0.012), item["body"], fit_f_pt, cv.body_ink, False, PP_ALIGN.LEFT, MSO_ANCHOR.TOP, 1.24, rich=True, accent_rgb=rgb(step_color))
         if col_i < cols - 1 and i < count - 1:
+            # 等腰三角形默认顶点朝上，顺时针旋转 90° 作为步骤间右向箭头
             tri = cv.slide.shapes.add_shape(MSO_SHAPE.ISOSCELES_TRIANGLE, int((cx + cw + 0.002) * cv.width), int((cy + ch * 0.46) * cv.height), int(0.013 * cv.width), int(0.026 * cv.height))
             tri.name, tri.rotation = "Canvas arrow", 90.0
             tri.fill.solid()
@@ -131,6 +133,7 @@ def render_grid(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: floa
             cv.draw_compact_row(0.042, c_top + i * (rh + gap_y), 0.916, rh, i + 1, item, cv.step_color(i, count), tinted=(i % 2 == 0))
         return
     count = len(items)
+    # 矩阵模式下 4 张卡片优先排 2×2 而非 3+1，避免第二行落单
     cols = min(max(count, 1), 4) if kind == "columns" else (2 if count == 4 else min(max(count, 1), 3))
     rows_n = (count + cols - 1) // cols
     gap_x, gap_y = 0.020, 0.022

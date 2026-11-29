@@ -165,6 +165,7 @@ def render_diagram(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: f
             cv.draw_card(dx, c_top + i * (bh + 0.02), diag_w, bh, it["heading"], it["body"], badge=it.get("badge"), color_hex=cv.palette[i % len(cv.palette)], tinted=True)
 
     if side_item is not None:
+        # 侧栏卡片按正文估算高度动态收紧，避免短文案被拉成半空的高卡片触发 QA 稀疏告警
         side_lines = split_body_lines(side_item.get("body") or "")
         est_wrapped = sum(max(1, int((visual_em(ln) * 10.2) / (0.305 * cv.base_w_pt) + 0.999)) for ln in side_lines)
         side_h = min(c_h, max(0.36, 0.13 + est_wrapped * 0.046 + len(side_lines) * 0.012))
@@ -194,6 +195,7 @@ def render_timeline(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: 
         cv.add_box(mcx - pw_t / 2, c_top + 0.012, pw_t, 0.046, fill_hex=m_col, rounded=True, radius=0.30, name="Canvas badge")
         cv.add_text(mcx - pw_t / 2, c_top + 0.012, pw_t, 0.046, tag_txt, 9.4, cv.white, True, PP_ALIGN.CENTER, MSO_ANCHOR.MIDDLE, 1.0, "Arial")
         nd_h = 0.036
+        # 按页面高宽比折算水平直径，保证时间轴节点在 16:9 画布上呈正圆而非椭圆
         nd_w = nd_h * (cv.height / cv.width)
         nd = cv.slide.shapes.add_shape(MSO_SHAPE.OVAL, int((mcx - nd_w / 2) * cv.width), int((axis_y + 0.003 - nd_h / 2) * cv.height), int(nd_w * cv.width), int(nd_h * cv.height))
         nd.name = "Canvas node"

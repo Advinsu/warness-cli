@@ -107,6 +107,7 @@ def render_chart(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: flo
         has_right = bool(m_items or call_card)
         chart_w = 0.545 if has_right else 0.916
 
+        # 固定白底容器承载原生 PPT 图表，避免深色主题下默认坐标轴/数据标签与暗背景融在一起
         cv.add_box(0.042, c_top, chart_w, c_h, fill_hex="FFFFFF", border_hex="CBD5E1", rounded=cv.use_rounded, radius=0.03, border_pt=0.95, name="Canvas chart")
         unit_lbl = f"单位：{c_spec['unit']}" if c_spec.get("unit") else ""
         top_pad = 0.042 if unit_lbl else 0.016
@@ -175,6 +176,7 @@ def render_chart(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: flo
                 cv.draw_card(rx, cur_ry, rw, max(0.18, c_bot - cur_ry), call_card["heading"], call_card.get("body") or "", badge=call_card.get("badge") or "核心归因", subtitle=call_card.get("subtitle"), color_hex=cv.accent_hex, tinted=True, body_pt=9.6, heading_pt=11.6)
         return
 
+    # 无结构化 chartSpec 时降级为胶囊横向对比条，从 metric/body 提取数值归一化条长
     bar_items = [it for it in items if it.get("metric") or _extract_numeric_score(it.get("body") or "") > 0] or items
     insight_cards = [summary_card] if summary_card else [it for it in items if it not in bar_items]
     chart_w = 0.535 if insight_cards else 0.916

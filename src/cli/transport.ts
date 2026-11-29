@@ -1,3 +1,4 @@
+// CLI 传输适配层：优先复用后台 RPC 守护进程，无守护进程时无缝回退到进程内嵌引擎。
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -66,6 +67,7 @@ function createEmbeddedTransport(home: string): CliTransport {
   ) {
     let subscriptionId: string | null = null;
     let lastCursor = afterCursor;
+    // 订阅回包前可能已有同步回放事件触发 notify，先暂存到 early 队列，拿到 subscriptionId 后按 cursor 排序补发
     const early: RunEventNotification[] = [];
 
     const dispatchEvent = (ev: RunEventNotification) => {
@@ -147,6 +149,7 @@ export async function connectCliTransport(): Promise<CliTransport> {
         close: () => client.close()
       };
     } catch {
+      // 显式指定了远端 WARNESS_ENDPOINT 时不再静默回退到本地引擎，避免误操作本地数据
       if (process.env.WARNESS_ENDPOINT) {
         throw new Error(`无法连接到远端 Warness 服务 (${endpoint})，请检查服务是否已启动及 WARNESS_TOKEN 是否一致。`);
       }

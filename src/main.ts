@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Warness CLI 总入口：解析子命令并分发到交互对话、RPC 服务、工具调用或本地检查。
 import { interactiveChat } from './cli/chat.ts';
 import {
   createPresentation,
@@ -52,7 +53,7 @@ async function main() {
   if (command === 'tool') return runToolCli(rest);
   if (command === 'discover' || command === 'call') return runDiscoverOrCall(command, rest);
 
-  // Treat a positional path argument (e.g. `warness ./my-project`) as workspace directory for interactive chat
+  // 位置参数（如 `warness ./my-project`）默认视作工作区路径，直接进入交互对话
   return interactiveChat(args);
 }
 

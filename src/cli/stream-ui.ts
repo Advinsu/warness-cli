@@ -1,3 +1,4 @@
+// 终端流式事件渲染器：负责单行旋转状态栏、思考折叠摘要、工具耗时回显与正文流式输出。
 import type { RunEventNotification } from '../rpc/client.ts';
 import { style } from './banner.ts';
 
@@ -9,6 +10,7 @@ function cleanOneLine(text: string): string {
   return text.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
 }
 
+// 按终端显示列宽截断：非 ASCII 字符（如中文）按 2 列估算，防止单行状态栏换行破坏光标定位
 function truncateDisplay(text: string, maxCols: number): string {
   let cols = 0;
   let out = '';
@@ -62,6 +64,7 @@ export function createStreamRenderer(options: {
 
   function clearStatusLine() {
     if (!isTTY || !statusLineActive) return;
+    // `\r` 回行首 + `ESC[2K` 清除整行，确保后续正文或日志不与旋转指示器残影重叠
     process.stdout.write('\r\x1b[2K');
     statusLineActive = false;
   }

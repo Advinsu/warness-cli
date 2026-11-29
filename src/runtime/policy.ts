@@ -1,3 +1,4 @@
+// 运行策略路由：根据用户输入与工作区内容决定外网配图开关、初始工具包、自动技能以及任务计划提示词。
 import { readdirSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -27,6 +28,7 @@ const CODING_CUE_REGEX = /(?:代码|源码|重构|修复|编译|测试|单元测
 
 export function workspaceHasOfficeFiles(workspacePath: string): boolean {
   try {
+    // 仅浅扫根目录前 80 项作为启发式信号，避免在大仓库下同步 readdir 拖慢首包延迟
     const entries = readdirSync(workspacePath, { withFileTypes: true }).slice(0, 80);
     return entries.some(e => e.isFile() && /\.(?:pptx?|xlsx?|xlsm|docx|csv)$/i.test(e.name));
   } catch {

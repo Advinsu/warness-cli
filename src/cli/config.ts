@@ -1,3 +1,4 @@
+// `warness config` 子命令：支持命令行参数直配或交互式引导，并同步注册到 RPC 服务。
 import { style } from './banner.ts';
 import {
   createLinePrompter,
@@ -27,6 +28,7 @@ export async function configureProfileCli(args: string[]) {
     const flagModel = String(flags.model || process.env.HN_MODEL || '');
 
     let cfg;
+    // 三个必填项均已通过参数或环境变量给出时走无交互直通模式，方便 CI/脚本自动化
     if (flagUrl && flagKey && flagModel) {
       cfg = {
         id,

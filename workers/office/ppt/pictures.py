@@ -19,6 +19,8 @@ def digest(data):
 
 
 def mark_picture(shape, source):
+    # 把来源路径与当前图片字节的 SHA-256 成对写入 cNvPr 扩展属性；
+    # 后续读取时校验哈希是否一致，避免用户手工换图后仍沿用过期的溯源记录
     props = shape._element.nvPicPr.cNvPr
     props.set(SOURCE, source)
     props.set(SOURCE_HASH, digest(shape.image.blob))
@@ -97,6 +99,8 @@ def replace_picture(params):
     folder, name = slide_part.rsplit("/", 1)
     affected = {slide_part, folder + "/_rels/" + name + ".rels", "[Content_Types].xml", str(part.partname).lstrip("/")}
     result = io.BytesIO()
+    # python-pptx 全量保存可能会改写其不支持的 SmartArt/动画/扩展 XML；
+    # 此处仅将受影响的 4 个部件（目标 slide、其 .rels、新图片、合并后的 [Content_Types].xml）缝回原 ZIP 实现最小侵入更新
     with zipfile.ZipFile(io.BytesIO(data)) as original, zipfile.ZipFile(rebuilt) as changed, zipfile.ZipFile(result, "w") as out:
         types_name = "[Content_Types].xml"
         original_types = etree.fromstring(original.read(types_name))

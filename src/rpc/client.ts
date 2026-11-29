@@ -1,3 +1,4 @@
+// WebSocket JSON-RPC 2.0 客户端：负责鉴权建连、请求响应匹配以及按 cursor 去重的事件订阅。
 import WebSocket from 'ws';
 
 export const EVENT_NOTIFICATION_METHOD = 'events.notification';
@@ -122,6 +123,8 @@ export class RpcClient {
   ): Promise<{ subscriptionId: string; lastCursor: () => number; unsubscribe: () => Promise<void> }> {
     let subscriptionId: string | null = null;
     let lastCursor = afterCursor;
+    // 在 `events.subscribe` 响应到达前服务端就会先推送历史回放通知；
+    // 先缓存到 early 并在拿到 subscriptionId 后按 cursor 排序去重，避免丢事件或乱序。
     const early: RunEventNotification[] = [];
 
     const dispatchEvent = (ev: RunEventNotification) => {

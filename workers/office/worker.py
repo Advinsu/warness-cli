@@ -4,6 +4,7 @@ import json
 import os
 import sys
 
+# 兼容以任意工作目录拉起 sidecar，确保同级子包可被直接 import
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from document.archive_ops import archive_inspect
@@ -51,6 +52,7 @@ HANDLERS = {
 
 
 def main() -> None:
+    # Windows 管道默认编码常为 GBK 且带全缓冲，必须显式切到 UTF-8 并逐行 flush，否则主进程会阻塞或乱码
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     for line in sys.stdin:

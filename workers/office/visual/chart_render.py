@@ -8,10 +8,12 @@ from PIL import Image
 
 def render_publication_visual(params: Dict[str, Any]) -> Dict[str, Any]:
     import matplotlib
+    # sidecar 运行在无图形界面的子进程/容器中，必须在 import pyplot 前切到 Agg 离屏后端
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
 
+    # 优先 Windows 微软雅黑，补充 Linux/Docker 常见的 Noto CJK 与文泉驿字体回退，防止中文变方块
     plt.rcParams["font.sans-serif"] = [
         "Microsoft YaHei",
         "Noto Sans CJK SC",
@@ -22,6 +24,7 @@ def render_publication_visual(params: Dict[str, Any]) -> Dict[str, Any]:
         "Arial Unicode MS",
         "DejaVu Sans",
     ]
+    # 关闭 Unicode 负号（U+2212），部分中文字体缺少该字形会导致坐标轴负数显示异常
     plt.rcParams["axes.unicode_minus"] = False
 
     kind = params.get("kind") or "combo"
@@ -46,6 +49,7 @@ def render_publication_visual(params: Dict[str, Any]) -> Dict[str, Any]:
                 colors.append(accent if idx == len(values) - 1 else "#475569")
                 running = val
             else:
+                # 负增量柱子以新累计值作为底边向上绘绝对值高度，保证视觉上从上一步终点向下回落
                 bottoms.append(running if val >= 0 else running + val)
                 heights.append(abs(val))
                 colors.append(pos_color if val >= 0 else neg_color)
@@ -73,6 +77,7 @@ def render_publication_visual(params: Dict[str, Any]) -> Dict[str, Any]:
 
     elif kind == "radar":
         series = params["series"]
+        # 极坐标折线不会自动首尾闭合，需把起点角度和数值追加到末尾
         angles = np.linspace(0, 2 * np.pi, len(categories), endpoint=False).tolist()
         angles += angles[:1]
         fig, ax = plt.subplots(figsize=(6.4, 4.6), dpi=240, subplot_kw=dict(polar=True))
@@ -127,6 +132,7 @@ def render_publication_visual(params: Dict[str, Any]) -> Dict[str, Any]:
             ax2 = ax1.twinx()
             ax2.plot(xs, line_values, color=sec_color, marker="o", linewidth=2.3, markersize=6, label=line_name, zorder=5)
             span = max(max(line_values) - min(line_values), 10.0)
+            # 副轴上下预留缓冲区间，避免折线气泡标签与主轴柱顶数值互相撞车
             ax2.set_ylim(min(0.0, min(line_values) - span * 0.3), max(line_values) + span * 0.45)
             ax2.spines["top"].set_visible(False)
             ax2.spines["left"].set_visible(False)
@@ -151,6 +157,7 @@ def render_publication_visual(params: Dict[str, Any]) -> Dict[str, Any]:
     plt.tight_layout()
     out = io.BytesIO()
     fig.savefig(out, format="png", dpi=240, bbox_inches="tight", facecolor="#FFFFFF")
+    # sidecar 为常驻进程，显式 close 释放 figure 避免多次出图后内存累积
     plt.close(fig)
     png_data = out.getvalue()
     with Image.open(io.BytesIO(png_data)) as chk:

@@ -1,3 +1,4 @@
+// JSON-RPC 2.0 服务总装与请求分发器：挂载各类 handler、统一错误映射并管理后台运行态生命周期。
 import { z } from 'zod';
 import { openStore } from '../store/db.ts';
 import { ArtifactError, createArtifactManager } from '../store/organize.ts';
@@ -122,6 +123,7 @@ export function createService(home: string) {
       ) {
         return failure(null, -32600, 'INVALID_REQUEST');
       }
+      // JSON-RPC 2.0 约定：无 id 的帧为 Notification，执行后不返回任何响应
       const reply = (value: unknown) => (req.id === undefined ? undefined : value);
       try {
         const method = methods.get(req.method);

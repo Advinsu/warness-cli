@@ -1,3 +1,4 @@
+// 内容寻址产物存储引擎：负责 SHA-256 Blob 落盘、版本快照、写前日志发布 (publish) 与外部编辑冲突检测。
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,6 +50,8 @@ export function createArtifactCore(
     return row.path;
   }
 
+  // 写前发布机制：数据库事务先登记 artifact_publications 意图再落盘工作区文件；
+  // 进程若在事务提交后、写文件前崩溃，下次启动或再次访问该路径时会自动补齐落盘，保证库与磁盘最终一致。
   function publish(workspaceId: string, relPath: string) {
     const pending = db.prepare('SELECT previousHash,targetHash FROM artifact_publications WHERE workspaceId=? AND relPath=?')
       .get(workspaceId, relPath) as { previousHash: string | null; targetHash: string | null } | undefined;
@@ -63,6 +66,7 @@ export function createArtifactCore(
     db.prepare('DELETE FROM artifact_publications WHERE workspaceId=? AND relPath=?').run(workspaceId, relPath);
   }
 
+  // 启动时扫描上次崩溃残留的未完成发布记录，尽力恢复磁盘状态
   for (const row of db.prepare('SELECT workspaceId,relPath FROM artifact_publications').all()) {
     try { publish(String(row.workspaceId), String(row.relPath)); }
     catch (error) { console.error('Warness pending file publication:', row.relPath, error instanceof Error ? error.message : 'failed'); }
@@ -112,6 +116,8 @@ export function createArtifactCore(
         id: string; currentVersion: number; latestHash: string | null; deleted: number;
       } | undefined;
 
+    // 首次纳管已存在于磁盘上的用户文件时，先备份一份 v0 快照 (createdAt=0)；
+    // 这样后续回滚到任意检查点时，文件会恢复到被 Warness 修改前的原始版本，而不会被误删。
     let preExistingHash: string | null = null;
     let preExistingSize = 0;
     if (!existingRow && currentOnDisk !== null) {

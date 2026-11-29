@@ -1,3 +1,4 @@
+// Office 文档与归档工具集：Word 提取/排版合成、ZIP 归档只读探测以及图谱 JSON 检查与渲染。
 import { z } from 'zod';
 import { resolveWorkspacePath } from '../../store/paths.ts';
 import { relPathSchema, requireWorkspace, ToolError, type ToolDeps } from '../types.ts';
@@ -179,6 +180,7 @@ export function registerDocumentTools({ db, artifacts, officeWorker, register }:
       const { workspaceId, workspacePath } = requireWorkspace(ctx);
       const source = resolveWorkspacePath(workspacePath, p.relPath);
       const output = resolveWorkspacePath(workspacePath, p.outputRelPath);
+      // 防止渲染输出覆写原始 ZIP 归档源文件
       if (source.absPath.toLowerCase() === output.absPath.toLowerCase()) throw new ToolError(-32602, 'OUTPUT_IS_SOURCE');
       const { contentBase64, ...metadata } = await officeWorker.invoke('graph.render', { ...p, path: source.absPath }) as { contentBase64: string; member: string };
       const saved = artifacts.writeArtifact({

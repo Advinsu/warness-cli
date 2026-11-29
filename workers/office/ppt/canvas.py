@@ -14,6 +14,7 @@ from ppt.pictures import mark_picture
 
 
 def set_ea_font(run, ea_font: str, latin_font: Optional[str] = None):
+    # OOXML 区分西文（a:latin）与东亚（a:ea）字体槽，仅设 run.font.name 时中文会回退默认宋体
     run.font.name = latin_font or ea_font
     rPr = run._r.get_or_add_rPr()
     ea = rPr.find(qn("a:ea"))
@@ -26,6 +27,7 @@ def split_body_lines(raw: str) -> List[str]:
     if not raw:
         return []
     parts = [line.strip() for line in str(raw).replace("\r\n", "\n").split("\n") if line.strip()]
+    # 单段长文本若用中文分号并列了 2-4 个要点，自动拆行以防卡片内出现密不透风的文字墙
     if len(parts) == 1 and "；" in parts[0] and len(parts[0]) > 34:
         sub = [s.strip() for s in parts[0].split("；") if s.strip()]
         if 2 <= len(sub) <= 4:
@@ -63,6 +65,7 @@ def parse_rich_segments(line: str, prefix: str = "") -> List[Tuple[str, bool, bo
 
 
 def image_stats(img: Image.Image) -> Tuple[bool, bool]:
+    # 采样全图均亮度与四角均亮度，区分“暗底截图”与“白底图表/文档”，供画框自动选配深/浅衬底
     try:
         thumb = img.convert("RGB").resize((48, 48))
         r, g, b = ImageStat.Stat(thumb).mean[:3]
@@ -175,6 +178,7 @@ class SlideCanvas:
         return box
 
     def draw_header(self, section_str: str, title_str: str, lead_str: str = "") -> float:
+        # 标题右边界受 header_right_lim 约束，避让模板母版右上角固定 Logo
         hdr_w = max(0.58, self.header_right_lim - 0.042)
         box = self.slide.shapes.add_textbox(int(0.042 * self.width), int(0.032 * self.height), int(hdr_w * self.width), int(0.078 * self.height))
         tf = box.text_frame
@@ -185,6 +189,7 @@ class SlideCanvas:
         para.line_spacing = 1.12
         sec_clean, ttl_clean = (section_str or "").strip(), (title_str or "").strip()
         combined_em = visual_em(f"{sec_clean}  |  {ttl_clean}" if sec_clean else ttl_clean)
+        # 在基准 pt 空间按估算字符宽动态收敛字号，尽量保持单行不折行压线
         title_pt = min(19.0, max(12.2, (hdr_w * self.base_w_pt * 0.89) / max(1.0, combined_em)))
         if sec_clean:
             r_sec = para.add_run()
@@ -259,6 +264,7 @@ class SlideCanvas:
         usable_w_pt, usable_h_pt = max(55.0, (w - pad_x - 0.014) * self.base_w_pt), max(20.0, body_h * self.base_h_pt)
         use_bullets = force_bullets if force_bullets is not None else (len(lines) > 1)
         fit_pt, line_sp, sp_after = body_pt, 1.22, 2.4
+        # 阶梯试探字号并按 87% 可用高度留安全余量，在文字撑破卡片底边前自动收紧字号与行距
         for candidate_pt in (body_pt, body_pt - 0.6, body_pt - 1.2, 9.0, 8.4):
             est_lines = 1 if sub_clean else 0
             for ln in lines:
@@ -302,6 +308,7 @@ class SlideCanvas:
         raw_b = str(item.get("badge") or f"{idx_num:02d}").strip()
         if len(raw_b) <= 2 and raw_b.isdigit():
             diam_h = min(0.060, h * 0.68)
+            # 归一化坐标下 X/Y 轴刻度不等（如 16:9），宽需乘以页面高宽比才能画出正圆而非椭圆
             diam_w = diam_h * (self.height / self.width)
             cy_b = y + (h - diam_h) / 2
             ov = self.slide.shapes.add_shape(MSO_SHAPE.OVAL, int((x + 0.012) * self.width), int(cy_b * self.height), int(diam_w * self.width), int(diam_h * self.height))
@@ -376,6 +383,7 @@ class SlideCanvas:
         ph = pw / ratio
         if fit_mode == "cover":
             pic = self.slide.shapes.add_picture(img_path, int(inner_x * self.width), int(inner_y * self.height), int(inner_w), int(inner_h))
+            # 按容器与原图宽高比差值对称设置 OOXML 裁剪比例，实现不变形的居中裁切铺满
             pic.crop_left = pic.crop_right = max(0, (1 - inner_w / inner_h / ratio) / 2)
             pic.crop_top = pic.crop_bottom = max(0, (1 - ratio / (inner_w / inner_h)) / 2)
         else:
@@ -388,6 +396,7 @@ class SlideCanvas:
         return pic
 
     def mark_action(self, picture, marker, number: int):
+        # 镂空靶环居中对准目标点、实心序号贴在靶环左上外侧，且坐标 clamp 在图片范围内防止出框或遮挡按钮
         ring_d = int(0.056 * self.height)
         cx, cy = picture.left + int(marker["x"] * picture.width), picture.top + int(marker["y"] * picture.height)
         ring_left = max(picture.left, min(cx - ring_d // 2, picture.left + picture.width - ring_d))

@@ -1,3 +1,4 @@
+// 统一工具注册表的核心类型定义、错误基类以及工作区前置校验辅助。
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ToolPack } from '../runtime/policy.ts';

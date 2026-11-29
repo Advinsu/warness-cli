@@ -1,3 +1,4 @@
+// JSON-RPC 协议类型、Zod 参数/结果 Schema、错误码目录以及数据库通用查询辅助。
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -262,6 +263,8 @@ export function createLookupHelpers(db: DatabaseSync, atomic: StoreHandle['atomi
       WHERE bm.branchId = ? ORDER BY bm.seq
     `).all(branchId) as Array<{ seq: number; cursor: number; id: string; runId: string; role: string; content: string }>;
   }
+  // 将历史 run_items 投影为供下轮对话引用的轻量工具轨迹：
+  // 跳过纯文本 assistant 消息（已落在 messages 表），并将超 8KB 或含图的 toolResult 折叠为 context.read_item 指针。
   function workHistory(runId: string) {
     const rows = db.prepare('SELECT id,payload FROM run_items WHERE runId=? ORDER BY id').all(runId);
     const projected: string[] = [];
@@ -286,6 +289,7 @@ export function createLookupHelpers(db: DatabaseSync, atomic: StoreHandle['atomi
     }
     return projected;
   }
+  // 拼装分支上下文：若存在落在当前分支上的最新压缩摘要，则只注入该摘要及之后的未覆盖消息，避免重放全量历史。
   function buildContextHistory(branchId: string) {
     const msgs = getBranchMessages(branchId);
     const compactions = db.prepare('SELECT * FROM compactions WHERE branchId=? ORDER BY createdAt DESC').all(branchId) as Array<any>;

@@ -62,10 +62,13 @@ def compose(p: Dict[str, Any]) -> Dict[str, Any]:
     if not originals:
         raise ValueError("Template presentation must contain at least one slide")
     width, height = deck.slide_width, deck.slide_height
+    # 所有字号与排版阈值以标准 16:9（10×5.625 in = 9144000×5143500 EMU）为基准；
+    # 面对宽屏大画布（如 13.333×7.5 in, scale≈1.333）时按比例放大字体，同时将 base_w_pt/base_h_pt 除回基准 pt 空间避免折行估算被二次缩放
     scale = min(width / 9144000, height / 5143500)
     dna = extract_template_dna(deck, p["templatePath"])
     is_dark_theme = bool(dna.get("isDarkContent"))
     raw_accent = (p.get("accent") or dna["detectedAccent"]).upper().lstrip("#")
+    # 深色底板上若强调色亮度过低（<115），向纯白混色提亮以维持足够文本/边框对比度
     accent_hex = blend(raw_accent, "FFFFFF", 0.45) if (is_dark_theme and luminance(raw_accent) < 115) else raw_accent
 
     palette = [accent_hex]
@@ -75,6 +78,7 @@ def compose(p: Dict[str, Any]) -> Dict[str, Any]:
         if is_dark_theme and luminance(cand_c) < 105:
             cand_c = blend(cand_c, "FFFFFF", 0.42)
         r1, g1, b1 = hex_to_rgb(cand_c)
+        # 要求色板内任意两色的 RGB 曼哈顿距离 ≥ 65，避免相邻卡片/图表系列撞色
         if all(abs(r1 - hex_to_rgb(ex)[0]) + abs(g1 - hex_to_rgb(ex)[1]) + abs(b1 - hex_to_rgb(ex)[2]) >= 65 for ex in palette):
             palette.append(cand_c)
     while len(palette) < 4:
@@ -111,6 +115,8 @@ def compose(p: Dict[str, Any]) -> Dict[str, Any]:
                 shape._element.getparent().remove(shape._element)
 
         def rebind(element, src_slide=layout_source):
+            # deepcopy 克隆参考页 XML 时会原样携带原页的 OOXML 关系 ID（r:embed/r:link），
+            # 必须在新 slide.part 上重新注册关系并回写 rId，否则 PowerPoint 打开会触发修复告警或丢图
             ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
             for node in element.iter():
                 for key, value in list(node.attrib.items()):
@@ -123,6 +129,7 @@ def compose(p: Dict[str, Any]) -> Dict[str, Any]:
             slide._element.cSld.insert(0, rebind(deepcopy(layout_source._element.cSld.bg), layout_source))
 
         retained_set = set(spec.get("retainShapes") or [])
+        # 封面/封底未显式指定保留元素时，自动保留参考页底部小尺寸非长文本元素（通常是机构 Logo 或角标）
         if kind in ("cover", "closing") and not retained_set:
             for idx_sh, r_sh in enumerate(reference.shapes):
                 if getattr(r_sh, "is_placeholder", False) or (r_sh.has_text_frame and len(r_sh.text.strip()) > 12):
@@ -181,6 +188,8 @@ def compose(p: Dict[str, Any]) -> Dict[str, Any]:
 
     ids = deck.slides._sldIdLst
     replacements = p.get("replacePages")
+    # 新页均先追加在模板原页之后；此处按 replacePages 原位替换，或整批删掉原模板页，
+    # 移除 _sldIdLst 节点前先 drop_rel 清理关系，避免包内残留悬空 slide 部件
     if replacements:
         if len(replacements) != len(p["slides"]) or len(set(replacements)) != len(replacements):
             raise ValueError("Each replacement slide needs a unique original page number")

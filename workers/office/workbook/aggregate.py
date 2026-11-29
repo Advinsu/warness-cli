@@ -20,6 +20,7 @@ def match_filter(val: Any, flt: Dict[str, Any]) -> bool:
         return val is not None and str(target) in str(val)
     num_v = to_number(val)
     num_t = to_number(target)
+    # 任一侧非数值时退回字符串字典序比较（兼容 ISO 日期如 "2026-01" 的范围过滤）
     if num_v is None or num_t is None:
         s_v = "" if val is None else str(val)
         s_t = "" if target is None else str(target)
@@ -71,6 +72,7 @@ def handle_workbook_aggregate(params: Dict[str, Any]) -> Dict[str, Any]:
             if agg == "count":
                 out[alias] = len(grp)
             elif agg == "sum":
+                # 保留 6 位小数消除 IEEE-754 浮点累加尾差（如 0.30000000000000004）
                 out[alias] = round(sum(nums), 6)
             elif agg == "avg":
                 out[alias] = round(sum(nums) / len(nums), 6) if nums else 0

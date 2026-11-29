@@ -24,8 +24,10 @@ def inspect_or_extract_docx_images(docx_path: str, extract_images: bool = False)
                 raw = zf.read(member)
                 try:
                     with Image.open(io.BytesIO(raw)) as im:
+                        # 纠正拍照图 EXIF 方向标签，避免提取后的配图横向倒置
                         im = ImageOps.exif_transpose(im)
                         w, h = im.size
+                        # 过滤过小素材（通常是页眉小徽标、分隔线或装饰图标），只保留实质插图
                         if w < 140 or h < 100:
                             continue
                         entry: Dict[str, Any] = {
@@ -37,6 +39,7 @@ def inspect_or_extract_docx_images(docx_path: str, extract_images: bool = False)
                         }
                         if extract_images:
                             buf = io.BytesIO()
+                            # 统一转 RGB PNG，规避 CMYK/WebP/WMF 等格式在下游幻灯片或浏览器中渲染异常
                             im.convert("RGB").save(buf, format="PNG")
                             entry["contentBase64"] = base64.b64encode(buf.getvalue()).decode("ascii")
                         media_items.append(entry)
@@ -62,6 +65,7 @@ def handle_word_extract(params: Dict[str, Any]) -> Dict[str, Any]:
         for t_idx, table in enumerate(document.tables, start=1):
             tables.append({"index": t_idx, "anchor": f"t{t_idx}", "rows": [[cell.text.strip() for cell in row.cells] for row in table.rows]})
     else:
+        # 缺少 python-docx 时降级直读 OOXML 正文；{*} 通配忽略不同 Word 版本的命名空间前缀
         with zipfile.ZipFile(path, "r") as zf:
             root = ET.fromstring(zf.read("word/document.xml"))
         for idx, p_el in enumerate(root.findall(".//{*}body/{*}p"), start=1):
@@ -121,6 +125,7 @@ def handle_word_compose(params: Dict[str, Any]) -> Dict[str, Any]:
         run.font.bold = bold
         run.font.color.rgb = color_rgb
         run.font.name = font_name
+        # OOXML 将西文与东亚字体分槽存储，仅设 run.font.name 时中文会回退宋体，必须补写 w:eastAsia
         rPr = run._element.get_or_add_rPr()
         rFonts = rPr.find(qn("w:rFonts"))
         if rFonts is None:
@@ -176,6 +181,7 @@ def handle_word_compose(params: Dict[str, Any]) -> Dict[str, Any]:
             p_b.paragraph_format.line_spacing = 1.35
             p_b.paragraph_format.space_after = Pt(4)
             clean_b = re.sub(r"^[-*•]\s*", "•  ", ln)
+            # 自动识别“短标题：正文”行内结构并加粗引导词，提高长段报告的可扫读性
             m_lead = re.match(r"^((?:•\s*)?[^：:]{1,16}[：:])(.*)$", clean_b)
             if m_lead:
                 r1 = p_b.add_run(m_lead.group(1))

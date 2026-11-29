@@ -1,3 +1,4 @@
+// Office 演示文稿工具集：PPT 模板采集、页面合成与局部替换、单页/多页渲染、图片精准替换及双层视觉审稿。
 import { z } from 'zod';
 import { resolveWorkspacePath } from '../../store/paths.ts';
 import { relPathSchema, requireWorkspace, ToolError, type ToolDeps } from '../types.ts';
@@ -145,6 +146,7 @@ export function registerPresentationTools({ db, artifacts, officeWorker, registe
       const tracked = p.replacePages && db.prepare(
         'SELECT id FROM artifacts WHERE workspaceId=? AND relPath=? AND deleted=0 AND latestHash=?'
       ).get(workspaceId, template.relPath, sourceHash ?? null);
+      // 局部替换 (`replacePages`) 必须作用于已纳管的草稿版本，禁止直接覆写原始企业母版
       if (p.replacePages && ctx.runId && !tracked) {
         throw new ToolError(-32602, 'REPLACEMENT_REQUIRES_GENERATED_DRAFT', {
           source: template.relPath, action: 'Use the path of the previously generated, versioned PPTX as templateRelPath'
@@ -322,6 +324,7 @@ export function registerPresentationTools({ db, artifacts, officeWorker, registe
           };
         }
       };
+      // 限制视觉审稿并发度为 2，避免一次性并发过多大图请求触发模型限流或超时
       for (let i = 0; i < tasks.length; i += 2) {
         results.push(...await Promise.all(tasks.slice(i, i + 2).map(runOne)));
       }

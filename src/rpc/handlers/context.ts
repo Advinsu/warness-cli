@@ -1,3 +1,4 @@
+// 上下文体检 (`context.inspect`)、任务账本查询 (`plan.get`) 与历史摘要压缩 (`context.compact`) RPC 处理器。
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { summarizeText } from '../../runtime/agent-runner.ts';
@@ -82,6 +83,7 @@ export function registerContextHandlers(ctx: RpcContext) {
     const now = Date.now();
 
     return atomic(() => {
+      // 摘要生成期间不持有数据库锁，落库前做乐观锁校验，防止分支已推进导致覆盖范围错位
       const current = branch(targetBranch.id);
       if ((current.headMessageId ?? null) !== (expectedHead ?? null)) {
         throw new Fault(-32015, 'BRANCH_HEAD_CONFLICT');

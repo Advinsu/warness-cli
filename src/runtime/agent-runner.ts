@@ -1,3 +1,4 @@
+// Agent 执行内核：封装 pi-agent-core 对话循环、上下文溢出降级重试、断点消息修复及摘要生成。
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { fitContext } from './context-budget.ts';
@@ -57,6 +58,7 @@ export function normalizeResumeMessages(priorHistory: any[], userMsg: any, saved
   shouldContinue: boolean;
 } {
   const items = [...savedRunItems];
+  // 丢弃尾部无 toolCall 的失败/中止 assistant 消息，避免把半截报错当作已完成回复喂回模型
   while (items.length > 0) {
     const tail = items[items.length - 1];
     if (tail?.role === 'assistant' && (tail.stopReason === 'error' || tail.stopReason === 'aborted')) {
@@ -80,6 +82,7 @@ export function normalizeResumeMessages(priorHistory: any[], userMsg: any, saved
     }
   }
 
+  // 为中断前已发出但尚未落盘结果的悬空 toolCall 补齐占位 toolResult，满足 OpenAI 工具配对协议
   const repaired: any[] = [];
   for (const it of items) {
     repaired.push(it);
@@ -193,6 +196,7 @@ export async function generate(
       const argsPreview = summarizeToolArgs(event.args);
       options.onToolEvent('tool.started', {
         toolCallId: event.toolCallId,
+        // 模型侧工具名不支持点号，注册时转为 `__`，上报事件时还原为规范点分名
         toolName: event.toolName.replaceAll('__', '.'),
         ...(argsPreview ? { argsPreview } : {})
       });
@@ -218,6 +222,7 @@ export async function generate(
     if (options.onBudget && last?.role === 'assistant' && last.stopReason === 'error') {
       const { isContextOverflow } = await import('@earendil-works/pi-ai/utils/overflow');
       const prior = agent.state.messages.at(-2);
+      // 预估预算偏宽松导致服务端仍报上下文溢出时，将预算收缩到 70% 并剥离错误帧后原地重试一次
       if (isContextOverflow(last, profile.contextWindow) && (prior?.role === 'user' || prior?.role === 'toolResult')) {
         recoveryScale = 0.70;
         options.onBudget({ reason: 'provider_overflow', retry: 1 });

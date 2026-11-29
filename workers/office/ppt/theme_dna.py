@@ -62,6 +62,8 @@ def _extract_theme_xml_info(pptx_path: str) -> Dict[str, Any]:
 
 
 def _sample_slide_bg_luminance(slide, width: int, height: int) -> Tuple[float, str]:
+    # 先沿 slide -> layout -> master 链查找显式 cSld/bg 填充；
+    # 许多模板不用背景节点而是在底层铺一张全屏矩形或底图，因此第二轮回退扫描占幅 ≥75%×70% 的背景形状
     owners = [slide, slide.slide_layout, slide.slide_layout.slide_master]
     for ow in owners:
         cSld = ow._element.cSld
@@ -121,6 +123,7 @@ def extract_template_dna(prs: Any, pptx_path: str = "") -> Dict[str, Any]:
                     sharp_count += 1
             elif tag == "ea":
                 tf = el.get("typeface") or ""
+                # 排除 "+mj-ea"/"+mn-ea" 等 OOXML 主题占位引用，只统计具体字体名
                 if tf and not tf.startswith("+"):
                     ea_fonts[tf] += 1
 
@@ -171,10 +174,12 @@ def extract_template_dna(prs: Any, pptx_path: str = "") -> Dict[str, Any]:
                     lx, ty, wf, hf = sh.left / float(width), sh.top / float(height), sh.width / float(width), sh.height / float(height)
                 except Exception:
                     continue
+                # 探测母版右上角固定 Logo/徽标，自动收缩标题框右边界以防页眉文字压到 Logo 上
                 if lx > 0.68 and ty < 0.13 and wf < 0.30 and hf < 0.14:
                     header_right_limit = min(header_right_limit, max(0.66, lx - 0.018))
 
     is_dark_content = content_bg_luma < 105.0
+    # 深色正文底板下若提取到的主强调色偏暗，向纯白混合提亮以保证标题和图标对比度
     if is_dark_content and luminance(primary_accent) < 115:
         r0, g0, b0 = hex_to_rgb(primary_accent)
         primary_accent = f"{min(255, int(r0 * 0.55 + 255 * 0.45)):02X}{min(255, int(g0 * 0.55 + 255 * 0.45)):02X}{min(255, int(b0 * 0.55 + 255 * 0.45)):02X}"

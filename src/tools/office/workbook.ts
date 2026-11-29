@@ -1,3 +1,4 @@
+// Office 工作簿工具集：Excel/CSV 结构探测、区间读取、可溯源聚合计算、报表合成、简报生成与交付验收。
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { resolveWorkspacePath } from '../../store/paths.ts';
@@ -104,6 +105,7 @@ export function registerWorkbookTools({ db, artifacts, officeWorker, register }:
         summary: Record<string, unknown>;
         rows: Record<string, unknown>[];
       };
+      // 聚合结果以独立 resultId 落库，作为跨产物（Excel/Word/PPT/简报）共享的数据血缘锚点
       const resultId = randomUUID();
       db.prepare(
         'INSERT INTO computation_results(id,workspaceId,runId,toolName,sourceFile,sheet,sourceRange,filtersJson,unit,summaryJson,rowsJson,createdAt) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)'

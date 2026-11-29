@@ -22,6 +22,7 @@ def render_image(cv: SlideCanvas, spec: Dict[str, Any], c_top: float, c_bot: flo
     elif req_layout != "auto":
         eff_layout = req_layout
     else:
+        # 连续图文页按 variant_seq 轮换版式打破单调；白底示意图/图表仅用 side/bento，避免 overlay/cover 裁切掉图例或坐标轴
         eff_layout = ("side", "bento")[variant_seq % 2] if is_white_diagram else ("bento", "top_banner", "overlay", "side")[variant_seq % 4]
         variant_seq += 1
 

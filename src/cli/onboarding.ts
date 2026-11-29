@@ -1,3 +1,4 @@
+// 首次启动引导、模型配置持久化以及支持多行缓冲的交互式行读取器。
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -20,6 +21,8 @@ export interface LinePrompter {
   close: () => void;
 }
 
+// 使用自维护队列解耦 readline 的 `line` 事件与异步 askLine 调用：
+// 当通过管道一次输入多行（或用户提前敲入下一条指令）时，未消费的行会暂存在 bufferedLines，避免丢行或竞态。
 export function createLinePrompter(): LinePrompter {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: Boolean(process.stdin.isTTY) });
   const bufferedLines: string[] = [];
@@ -69,6 +72,7 @@ const CONFIG_FILENAME = 'cli-config.json';
 
 export function normalizeBaseUrl(raw: string): string {
   let cleaned = raw.trim().replace(/\/+$/, '');
+  // 用户常直接粘贴完整补全端点，统一裁剪为 OpenAI 兼容的 baseUrl 根路径
   if (cleaned.endsWith('/chat/completions')) {
     cleaned = cleaned.slice(0, -'/chat/completions'.length);
   }
@@ -76,6 +80,7 @@ export function normalizeBaseUrl(raw: string): string {
   if (!['http:', 'https:'].includes(parsed.protocol)) {
     throw new Error('接口地址必须以 http:// 或 https:// 开头');
   }
+  // 剥离凭据、查询串与 hash，防止拼装 `/models` 或 `/chat/completions` 时产生非法路径
   parsed.username = '';
   parsed.password = '';
   parsed.search = '';
@@ -105,9 +110,11 @@ export function loadSavedCliConfig(home: string): SavedCliModelConfig | null {
 
 export function saveCliConfig(home: string, cfg: SavedCliModelConfig) {
   const filePath = join(home, CONFIG_FILENAME);
+  // 配置文件含明文 API Key，POSIX 下限制为仅当前用户可读写
   writeFileSync(filePath, JSON.stringify(cfg, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
 }
 
+// 尽力探测远端 `/models` 列表用于交互提示；2.5s 超时即静默降级，不阻塞配置流程
 async function probeRemoteModels(baseUrl: string, apiKey: string): Promise<string[]> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2500);
@@ -188,6 +195,7 @@ export async function ensureOnboardingReady(
 
   let finalConfig: SavedCliModelConfig | null = null;
 
+  // 配置优先级：环境变量 > 本地 cli-config.json > 已运行的 daemon 注册配置 > 交互式引导
   if (envBaseUrl && envApiKey) {
     const baseUrl = normalizeBaseUrl(envBaseUrl);
     let modelId = envModel || saved?.modelId || '';

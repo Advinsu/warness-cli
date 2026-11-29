@@ -1,3 +1,4 @@
+// Python Office Worker 常驻子进程客户端：按需懒启动并通过 stdio JSON-RPC 2.0 复用进程，避免反复冷启动 Python。
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -8,6 +9,7 @@ const WORKER_SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 
 const DEFAULT_WORKER_TIMEOUT_MS = 60_000;
 let cachedPythonBin: string | null = null;
 
+// 探测已安装 python-pptx 与 Pillow 的 Python 解释器并缓存结果，规避多版本 Python 环境错配
 function resolvePythonBin(): string {
   if (process.env.WARNESS_PYTHON) return process.env.WARNESS_PYTHON;
   if (cachedPythonBin) return cachedPythonBin;

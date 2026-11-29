@@ -42,6 +42,7 @@ def read_xlsx_stdlib(path: str) -> Dict[str, List[List[Any]]]:
                 row_vals: Dict[int, Any] = {}
                 max_c = 0
                 for c_el in row_el.findall("{*}c"):
+                    # Excel XML 采用稀疏存储（跳过空单元格），需从 r="C5" 列标还原真实列位置再补 None
                     ref = c_el.attrib.get("r", "")
                     m = re.match(r"^([A-Za-z]+)", ref)
                     c_idx = col_letter_to_index(m.group(1)) if m else (max_c + 1)
@@ -115,6 +116,7 @@ def handle_workbook_read_range(params: Dict[str, Any]) -> Dict[str, Any]:
     r1, c1, r2, c2 = parse_range_ref(params.get("range", "A1:Z50"))
     ext = os.path.splitext(path)[1].lower()
     if ext != ".csv" and openpyxl is not None:
+        # openpyxl 的 data_only 是工作簿级开关，要同时返回缓存值与公式文本必须分两次打开
         wb_val = openpyxl.load_workbook(path, data_only=True, read_only=True)
         wb_frm = openpyxl.load_workbook(path, data_only=False, read_only=True)
         try:

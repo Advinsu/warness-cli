@@ -1,3 +1,4 @@
+// 交互式工作区对话循环：管理会话生命周期、斜杠命令以及流式事件渲染。
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { TERMINAL_EVENT_KINDS } from '../rpc/client.ts';
@@ -67,12 +68,14 @@ export async function interactiveChat(args: string[]) {
           renderer.handleEvent(ev);
           if (ev.kind === 'run.clarification_required') {
             const opts = Array.isArray(ev.data.options) && ev.data.options.length ? ` (${ev.data.options.join(' / ')})` : '';
+            // 澄清问题异步读取用户输入并回写 run.respond，不阻塞事件回调本身
             void prompter.askLine(`\n  ${style.yellow('? 需要确认')} ${ev.data.question ?? ''}${opts}\n  回复 > `).then(ans => {
               void rpc('run.respond', { runId, answer: (ans ?? '').trim() || '继续' });
             });
           }
           if (TERMINAL_EVENT_KINDS.has(ev.kind)) {
             renderer.finishRun(ev.kind, ev.data);
+            // subRef 可能在首批历史回放事件同步到达时尚未赋值，这里兜底避免空引用
             void (subRef ? subRef.unsubscribe() : Promise.resolve()).then(() => resolveRun());
           }
         }).then(s => { subRef = s; }).catch(err => {
@@ -202,6 +205,7 @@ export async function interactiveChat(args: string[]) {
           console.log(style.dim('  未找到可续跑的失败或中断任务。\n'));
           continue;
         }
+        // 记录当前最后一条事件的游标，续跑后只订阅增量事件，避免重放旧输出
         const events = await rpc('events.read', { runId: targetRunId, limit: 500 });
         const maxCursor = events.length ? events[events.length - 1].cursor : 0;
         await rpc('run.resume', { runId: targetRunId, profileId });
