@@ -1,8 +1,21 @@
 # Warness CLI
 
-**Warness** 是一个面向本地与容器环境的**全能型工作区 Agent Harness**，在保持纯正软件工程研发能力（代码阅读、模块编写、命令行构建与测试验证）的基础上，重点强化了**专业办公全栈交付能力**（Excel 原生公式建模与重算、Word 正式报告排版、高管级 PPT 自动制稿与视觉回归审稿）。
+**Warness** 是一个面向私有化/内网与容器环境的**全能型工作区 Agent Harness**，在保持完整软件工程研发能力（代码阅读、模块编写、命令行构建与测试验证）的基础上，重点强化了**专业办公全栈交付能力**（Excel 原生公式建模与重算、Word 正式报告排版、高管级 PPT 自动制稿与视觉回归审稿）。
 
 > 架构与模块分层设计详见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
+---
+
+## 为什么选择 Warness（核心优势）
+
+1. **内网可控 + 国产大模型，办公交付质量不输海外顶级 Harness**
+   - 专为**企业内网 / 离线私有化部署**打造，原生适配任意 OpenAI 兼容端点（DeepSeek、Qwen、GLM、Kimi 等国产及私有化模型均可无缝接入），支持 `WARNESS_OFFLINE=1` 与显式禁网搜图门控，数据全程留在本地。
+   - 通过**确定性程序计算 + 排版几何引擎 + 双层自动化回归验收**（Excel 公式重算校验、PPT 母版 DNA 提取与越界/孤字/空卡检测、双层视觉审稿），把国产大模型在复杂办公三件套（Excel / Word / PPT）上的交付稳定性与版面精致度拉齐至不输海外一线商业 Harness 的水准。
+2. **极简 JSON-RPC 2.0 接入，第三方系统无需自研 Agent Runtime**
+   - Warness 将完整的 Agent 运行时（多轮工具循环、上下文 Token 预算与滚动摘要压缩、SQLite 持久化会话分支/回滚、内容寻址产物版本管理、长任务里程碑账本、断点续跑与流式事件推送）封装为标准的 **WebSocket / stdio JSON-RPC 2.0 服务**。
+   - 任何企业内部系统（Web 平台、OA / ERP、飞书/钉钉/企微机器人、桌面客户端）只需几行 RPC 调用即可立刻拥有完整的 AI 研发与办公交付能力，**完全无需自己维护复杂的 Agent Runtime、工具编排或文件防损坏逻辑**。
+3. **研发与办公兼得，互不稀释**
+   - 纯编程任务自动启用精简 `['core', 'coding']` 工具集，不塞入冗余的办公工具 Schema；一旦进入办公场景则自动加载全套三件套与视觉引擎，并支持运行中途按需热挂载。
 
 ---
 
@@ -89,6 +102,42 @@ docker compose up -d --build
 # 进入容器并在挂载目录 /workspace 中启动交互式对话
 docker exec -it -w /workspace warness warness
 ```
+
+---
+
+## 极简 RPC 接入第三方系统（免自研 Agent Runtime）
+
+启动 `warness serve`（或使用 `warness stdio` 管道模式）后，第三方业务系统只需通过标准 **JSON-RPC 2.0** 即可直接托管全部 Agent 生命周期，服务端自动处理工具循环、上下文压缩、文件版本保护与断线续读：
+
+```ts
+// 1. 建立 WebSocket 连接（携带 Bearer WARNESS_TOKEN）
+// 2. 注册模型连接（凭据仅驻留内存，支持任意国产/内网 OpenAI 兼容接口）
+await rpc('model.configure', {
+  id: 'default',
+  protocol: 'openai-completions',
+  baseUrl: 'http://192.168.100.44:8000/v1',
+  modelId: 'deepseek-v4.1-flash',
+  contextWindow: 128000,
+  maxTokens: 8192,
+  supportsImages: true,
+  apiKey: 'your-internal-key'
+});
+
+// 3. 绑定工作区与会话，发起任务（无需自己写工具调用循环或上下文管理）
+const ws   = await rpc('workspace.create', { path: '/workspace/q4-review' });
+const sess = await rpc('session.create',   { workspaceId: ws.id, title: 'Q4 经营复盘' });
+const run  = await rpc('message.send',     {
+  sessionId: sess.id,
+  profileId: 'default',
+  requestId: 'req-001',
+  content: '读取销售明细.xlsx 并基于企业模板生成汇报 PPT 与正式 Word 报告'
+});
+
+// 4. 实时订阅流式输出（thinking.delta / tool.started / text.delta / run.completed）
+await rpc('events.subscribe', { runId: run.runId, afterCursor: 0 });
+```
+
+> 可随时调用 `rpc.discover` 自动获取全部 48 个 RPC 方法的完整 JSON Schema、错误码与通知协议，便于前后端或任意语言 SDK（Python / Go / Java / TypeScript）快速对接。
 
 ---
 
