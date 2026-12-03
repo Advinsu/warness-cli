@@ -48,6 +48,7 @@ export function selectInitialToolPacks(
   recentConversationText = '',
   workspacePath?: string
 ): ToolPack[] {
+  if (process.env.WARNESS_PLATFORM_OFFICE === '1') return ['core', 'coding', 'office'];
   if (requestedPacks && requestedPacks.length > 0) {
     return Array.from(new Set<ToolPack>(['core', ...requestedPacks]));
   }

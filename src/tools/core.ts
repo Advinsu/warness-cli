@@ -1,5 +1,6 @@
 // Core 基础工具包：用户澄清 (`run.ask_user`)、历史项分页重读、任务账本 (`task.plan`)、只读调研子代理及 `office.enable` 热解锁。
 import { z } from 'zod';
+import { registerContainerFileTools } from './container-files.ts';
 import { readSessionPlan, type PlanItem } from '../runtime/policy.ts';
 import { ToolError, type ToolContext, type ToolDeps } from './types.ts';
 
@@ -29,7 +30,23 @@ function summarizePlan(items: PlanItem[]) {
   };
 }
 
-export function registerCoreTools({ db, register }: ToolDeps) {
+export function registerCoreTools(deps: ToolDeps) {
+  const { db, register } = deps;
+  registerContainerFileTools(deps);
+  if (process.env.WARNESS_PLATFORM_OFFICE === '1') register({
+    name: 'workspace.publish',
+    pack: 'core',
+    description: '正式交付文件时调用。先把最终文件保存到 outputs，再用此工具发布，收到成功回执后在回复中引用 downloadUrl。临时文件无需发布。',
+    paramsSchema: z.strictObject({
+      path: z.string().regex(/^(?:\/workspace\/)?outputs\/.+/).describe('outputs/ 下已存在的最终文件'),
+      artifactName: z.string().trim().min(1).max(160).optional()
+    }),
+    resultSchema: z.unknown(),
+    async execute(p, ctx) {
+      if (!ctx.publish) throw new ToolError(-32004, 'ACTIVE_RUN_REQUIRED');
+      return ctx.publish(p.path.replace(/^\/workspace\//, ''), p.artifactName);
+    }
+  });
   register({
     name: 'run.ask_user',
     pack: 'core',

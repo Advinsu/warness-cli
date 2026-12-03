@@ -36,7 +36,7 @@ export async function configureProfileCli(args: string[]) {
         apiKey: flagKey,
         modelId: flagModel,
         contextWindow: Number(flags.context || saved?.contextWindow || 128000),
-        maxTokens: Number(flags['max-tokens'] || saved?.maxTokens || 8192),
+        maxTokens: Number(flags['max-tokens'] ?? saved?.maxTokens ?? 8192),
         supportsImages: flags.vision !== undefined ? Boolean(flags.vision) : (saved?.supportsImages ?? true)
       };
     } else {

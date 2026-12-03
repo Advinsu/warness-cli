@@ -8,6 +8,7 @@ import type { OfficeWorkerClient } from './office/worker-client.ts';
 export type { ToolPack };
 
 export interface ToolContext {
+  publish?: (path: string, name?: string) => Promise<unknown>;
   supportsImages?: boolean;
   allowWebImages?: boolean;
   sessionId?: string;

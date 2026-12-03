@@ -78,7 +78,7 @@ export const profileResult = z.strictObject({
   baseUrl: z.string(),
   modelId: z.string(),
   contextWindow: z.number().int().positive(),
-  maxTokens: z.number().int().positive(),
+  maxTokens: z.number().int().nonnegative(),
   ready: z.boolean()
 });
 export const messageItem = z.strictObject({
@@ -98,6 +98,8 @@ export const eventKind = z.enum([
   'text.delta',
   'tool.started',
   'tool.completed',
+  'workspace.publish_requested',
+  'workspace.publish_resolved',
   'run.clarification_required',
   'run.clarification_received',
   'run.completed',

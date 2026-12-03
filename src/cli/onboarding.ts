@@ -100,7 +100,7 @@ export function loadSavedCliConfig(home: string): SavedCliModelConfig | null {
         apiKey: parsed.apiKey,
         modelId: parsed.modelId,
         contextWindow: Number(parsed.contextWindow || 128000),
-        maxTokens: Number(parsed.maxTokens || 8192),
+        maxTokens: Number(parsed.maxTokens ?? 8192),
         supportsImages: parsed.supportsImages ?? true
       };
     }

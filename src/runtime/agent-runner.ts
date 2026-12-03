@@ -12,7 +12,8 @@ export const profileParams = z.strictObject({
   }, 'Expected an HTTP(S) API base URL without embedded credentials, query or fragment'),
   modelId: z.string().trim().min(1),
   contextWindow: z.number().int().positive(),
-  maxTokens: z.number().int().positive(),
+  // 0 leaves the output limit to the upstream model provider.
+  maxTokens: z.number().int().nonnegative(),
   supportsImages: z.boolean().optional(),
   apiKey: z.string().min(1)
 });

@@ -1,5 +1,5 @@
 // Skill 发现与加载器：合并内置技能与工作区 `.warness/skills/` 自定义技能（同名时工作区优先覆盖）。
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -37,9 +37,11 @@ function scanDir(dir: string, scope: 'builtin' | 'workspace'): SkillMeta[] {
   const entries = readdirSync(dir, { withFileTypes: true });
   const results: SkillMeta[] = [];
   for (const entry of entries) {
-    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-    const name = entry.name.slice(0, -3);
-    const fullPath = join(dir, entry.name);
+    const packaged = entry.isDirectory();
+    if (!packaged && (!entry.isFile() || !entry.name.endsWith('.md'))) continue;
+    const name = packaged ? entry.name : entry.name.slice(0, -3);
+    const fullPath = packaged ? join(dir, name, 'SKILL.md') : join(dir, entry.name);
+    if (!existsSync(fullPath) || !lstatSync(fullPath).isFile()) continue;
     const content = readFileSync(fullPath, 'utf8');
     const { title, description } = parseSkillHeader(content, name);
     results.push({ name, title, description, scope, path: fullPath });
@@ -61,6 +63,14 @@ export function listSkills(workspacePath?: string): SkillMeta[] {
 }
 
 export function loadSkill(name: string, workspacePath?: string): { meta: SkillMeta; content: string } | null {
+  // Platform mounts are read-only packages scoped to this container's workspace.
+  const mounted = /^platform-([0-9a-f]{24})$/.exec(name);
+  if (workspacePath === '/workspace/work' && mounted) {
+    const path = join('/workspace/.workspace/skills', mounted[1], 'SKILL.md');
+    if (!existsSync(path) || !lstatSync(path).isFile()) return null;
+    const content = readFileSync(path, 'utf8');
+    return { meta: { name, ...parseSkillHeader(content, name), scope: 'workspace', path }, content };
+  }
   const all = listSkills(workspacePath);
   const found = all.find(s => s.name === name);
   if (!found) return null;

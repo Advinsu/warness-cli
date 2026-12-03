@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { realpathSync, statSync } from 'node:fs';
 import { z } from 'zod';
+import { mountsSchema } from '../../tools/workspace-mcp.ts';
 import { profileParams } from '../../runtime/agent-runner.ts';
 import {
   branchResult,
@@ -16,6 +17,13 @@ import {
 
 export function registerWorkspaceAndModelHandlers(ctx: RpcContext) {
   const { db, atomic, secrets, add, required, workspace, session } = ctx;
+
+  add('workspace.configureMcp', z.strictObject({ workspaceId: id, tools: mountsSchema }),
+    z.strictObject({ count: z.number() }), p => {
+      workspace(p.workspaceId);
+      ctx.toolRegistry.configureMcp(p.workspaceId, p.tools);
+      return { count: p.tools.length };
+    });
 
   add('workspace.create', z.strictObject({ path: id }), workspaceResult, ({ path }) => {
     let canonical: string;

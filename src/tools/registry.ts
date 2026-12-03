@@ -1,4 +1,5 @@
 // 统一工具注册表：汇聚 core/coding/office 工具包，并按能力开关与只读白名单适配为 pi-agent 工具协议。
+import { createWorkspaceMcp } from './workspace-mcp.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { ArtifactManager } from '../store/organize.ts';
@@ -31,6 +32,7 @@ export function createToolRegistry(deps: {
   officeWorker: OfficeWorkerClient;
 }) {
   const tools = new Map<string, ToolDefinition>();
+  const mcp = createWorkspaceMcp();
   const register = (def: ToolDefinition) => { tools.set(def.name, def); };
   const toolDeps = { ...deps, register };
 
@@ -112,7 +114,7 @@ export function createToolRegistry(deps: {
     const allowed = new Set<ToolPack>(packs ?? ['core', 'coding', 'office']);
     // 按模型视觉能力、外网策略和已解锁工具包做动态裁剪：
     // 仅当 office 未解锁且运行时支持热加载时才暴露 `office.enable`，减少无效工具 schema 干扰。
-    return Array.from(tools.values())
+    const builtins = Array.from(tools.values())
       .filter(t => !['office.ppt.preview', 'office.image.preview', 'office.ppt.review_pages'].includes(t.name) || ctx.supportsImages)
       .filter(t => t.name !== 'office.ppt.audit' || Boolean(ctx.reviewSlides))
       .filter(t => t.name !== 'office.image.search_web' || ctx.allowWebImages !== false)
@@ -120,6 +122,7 @@ export function createToolRegistry(deps: {
       .filter(t => t.name !== 'office.enable' || (!allowed.has('office') && Boolean(ctx.enableToolPack)))
       .filter(t => allowed.has(t.pack))
       .map(t => wrapPiTool(t, ctx));
+    return [...builtins, ...mcp.tools(ctx.workspaceId)];
   }
 
   function toExplorePiTools(ctx: ToolContext) {
@@ -128,7 +131,7 @@ export function createToolRegistry(deps: {
       .map(t => wrapPiTool(t, ctx));
   }
 
-  return { list, describe, invoke, toPiTools, toExplorePiTools };
+  return { configureMcp: mcp.configure, list, describe, invoke, toPiTools, toExplorePiTools };
 }
 
 export type ToolRegistry = ReturnType<typeof createToolRegistry>;

@@ -17,6 +17,7 @@ import {
   type ToolPack
 } from '../../runtime/policy.ts';
 import { loadSkill } from '../../runtime/skills.ts';
+import { registerPublicationReceipts } from './publication.ts';
 import { resolveWorkspacePath } from '../../store/paths.ts';
 import { ToolError, type ToolContext } from '../../tools/types.ts';
 import {
@@ -42,6 +43,7 @@ interface SavedRunConfig {
 }
 
 export function registerRunHandlers(ctx: RpcContext) {
+  const publish = registerPublicationReceipts(ctx);
   const {
     db, atomic, event, toolRegistry, running, pendingClarifications,
     add, workspace, session, branch, run, getProfileAndKey, ensureActiveBranch, getBranchMessages, buildContextHistory
@@ -106,7 +108,7 @@ export function registerRunHandlers(ctx: RpcContext) {
     } = opts;
 
     const sections: string[] = [];
-    const loadedSkills: Array<{ name: string; scope: string }> = [];
+    const loadedSkills: Array<{ name: string; title: string; scope: string }> = [];
     const rulesCandidate = resolveWorkspacePath(workspacePath, '.warness/rules.md');
     const rulesPath = existsSync(rulesCandidate.absPath) ? rulesCandidate.relPath : null;
     const rulesText = rulesPath ? readFileSync(rulesCandidate.absPath, 'utf8') : '';
@@ -131,8 +133,8 @@ export function registerRunHandlers(ctx: RpcContext) {
     for (const skillName of skillNames) {
       const loaded = loadSkill(skillName, workspacePath);
       if (loaded) {
-        loadedSkills.push({ name: skillName, scope: loaded.meta.scope });
-        sections.push(`## Skill: ${loaded.meta.name}\n${loaded.content}`);
+        loadedSkills.push({ name: skillName, title: loaded.meta.title, scope: loaded.meta.scope });
+        sections.push(`## Skill: ${loaded.meta.name}\nSkill file: ${loaded.meta.path}\n${loaded.content}`);
       }
     }
 
@@ -203,6 +205,7 @@ export function registerRunHandlers(ctx: RpcContext) {
       workspacePath,
       runId,
       askUser,
+      publish: (path, name) => publish(runId, path, name, controller.signal),
       supportsImages: profile.supportsImages,
       allowWebImages,
       reviewSlides,
