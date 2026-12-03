@@ -36,7 +36,7 @@ export function registerCoreTools(deps: ToolDeps) {
   if (process.env.WARNESS_PLATFORM_OFFICE === '1') register({
     name: 'workspace.publish',
     pack: 'core',
-    description: '正式交付文件时调用。先把最终文件保存到 outputs，再用此工具发布，收到成功回执后在回复中引用 downloadUrl。临时文件无需发布。',
+    description: '正式交付文件时调用。使用 container.write 或 shell.exec 将最终文件写入绝对路径 /workspace/outputs/ 下，再用此工具发布。fs.write 的相对路径基于 /workspace/work，收到成功回执后在回复中用 Markdown 下载链接引用 downloadUrl。临时文件无需发布。',
     paramsSchema: z.strictObject({
       path: z.string().regex(/^(?:\/workspace\/)?outputs\/.+/).describe('outputs/ 下已存在的最终文件'),
       artifactName: z.string().trim().min(1).max(160).optional()
