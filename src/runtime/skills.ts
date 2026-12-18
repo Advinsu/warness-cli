@@ -54,7 +54,7 @@ export function listSkills(workspacePath?: string): SkillMeta[] {
   for (const item of scanDir(BUILTIN_SKILLS_DIR, 'builtin')) {
     map.set(item.name, item);
   }
-  if (workspacePath) {
+  if (workspacePath && process.env.WARNESS_PLATFORM_OFFICE !== '1') {
     for (const item of scanDir(join(workspacePath, '.warness', 'skills'), 'workspace')) {
       map.set(item.name, item);
     }

@@ -16,6 +16,7 @@ import {
   selectInitialToolPacks,
   type ToolPack
 } from '../../runtime/policy.ts';
+import { createTeamRuntime } from './team.ts';
 import { loadSkill } from '../../runtime/skills.ts';
 import { registerPublicationReceipts } from './publication.ts';
 import { resolveWorkspacePath } from '../../store/paths.ts';
@@ -34,6 +35,8 @@ import {
 } from '../types.ts';
 
 interface SavedRunConfig {
+  team?: boolean;
+  parent?: string;
   profileId: string;
   toolPacks?: ToolPack[];
   effectivePacks?: ToolPack[];
@@ -98,6 +101,9 @@ export function registerRunHandlers(ctx: RpcContext) {
     content: string;
     requestedPacks?: ToolPack[];
     requestedSkills?: string[];
+    skillIntent?: string;
+    member?: { writable: boolean; instructions: string };
+    team?: boolean;
     explicitAllowWebImages?: boolean;
     controller: AbortController;
     getDynamicUpdater: () => ((tools: any[]) => void) | null;
@@ -108,6 +114,11 @@ export function registerRunHandlers(ctx: RpcContext) {
     } = opts;
 
     const sections: string[] = [];
+    if (opts.member) {
+      sections.push(opts.member.instructions, '你是协作成员，开始工作、每次调用工具后及交付前检查 team__inbox。' +
+        (opts.member.writable ? '文件仅写入 members/' + runId + '/，将相对路径交给主智能体。' : '只读工作区，返回分析结果。'));
+    }
+    if (opts.team) sections.push('先使用 team__list 查看可用成员。按需委派独立任务。使用 team__wait 等待必要结果，汇总后再交付，结束时未完成任务会取消。');
     const loadedSkills: Array<{ name: string; title: string; scope: string }> = [];
     const rulesCandidate = resolveWorkspacePath(workspacePath, '.warness/rules.md');
     const rulesPath = existsSync(rulesCandidate.absPath) ? rulesCandidate.relPath : null;
@@ -129,9 +140,14 @@ export function registerRunHandlers(ctx: RpcContext) {
       sections.push('User/Policy Constraint: Web image search is DISABLED for this run. Do NOT attempt external image search; rely strictly on workspace files, extracted document figures, native charts, and office.visual.render.');
     }
 
-    const skillNames = requestedSkills ?? selectAutoSkills(content);
+    const skillNames = opts.skillIntent === undefined
+      ? requestedSkills ?? selectAutoSkills(content)
+      : [...new Set([...(requestedSkills ?? []), ...selectAutoSkills(opts.skillIntent)])];
     for (const skillName of skillNames) {
       const loaded = loadSkill(skillName, workspacePath);
+      if (!loaded && process.env.WARNESS_PLATFORM_OFFICE === '1') {
+        throw new Fault(-32004, 'SKILL_NOT_FOUND');
+      }
       if (loaded) {
         loadedSkills.push({ name: skillName, title: loaded.meta.title, scope: loaded.meta.scope });
         sections.push(`## Skill: ${loaded.meta.name}\nSkill file: ${loaded.meta.path}\n${loaded.content}`);
@@ -199,6 +215,7 @@ export function registerRunHandlers(ctx: RpcContext) {
       return collected.trim() || extractAssistantText(msg);
     };
 
+    const teamTools = opts.team ? teams.tools(sessionId, runId, controller.signal) : [];
     const toolCtx: ToolContext = {
       sessionId,
       workspaceId,
@@ -211,10 +228,11 @@ export function registerRunHandlers(ctx: RpcContext) {
       reviewSlides,
       runExploreSubAgent,
       enableToolPack(pack: ToolPack) {
+        if (opts.member) throw new Fault(-32017, 'MEMBER_TOOL_PACK_LOCKED');
         activePacks.add(pack);
         // 通过运行时注入的 dynamicUpdater 在不中断当前会话的前提下热刷新 Agent 工具列表
         const refreshed = toolRegistry.toPiTools(toolCtx, Array.from(activePacks));
-        getDynamicUpdater()?.(refreshed);
+        getDynamicUpdater()?.([...refreshed, ...teamTools]);
         event(runId, 'run.configuration', { unlockedPack: pack, toolPacks: Array.from(activePacks) });
         return toolRegistry.list(pack).map(t => t.name);
       }
@@ -227,7 +245,9 @@ export function registerRunHandlers(ctx: RpcContext) {
       allowWebImages,
       skillNames,
       effectivePacks: Array.from(activePacks),
-      piTools: toolRegistry.toPiTools(toolCtx, Array.from(activePacks))
+      piTools: opts.member
+        ? [...toolRegistry.toMemberTools(toolCtx, opts.member.writable), teams.inbox(runId)]
+        : [...toolRegistry.toPiTools(toolCtx, Array.from(activePacks)), ...teamTools]
     };
   }
 
@@ -299,7 +319,7 @@ export function registerRunHandlers(ctx: RpcContext) {
       }
     )
       .then(
-        answer => finish(runId, 'completed', answer),
+        answer => controller.signal.aborted ? finish(runId, 'cancelled') : finish(runId, 'completed', answer),
         () => finish(
           runId,
           controller.signal.aborted ? 'cancelled' : 'failed',
@@ -309,21 +329,31 @@ export function registerRunHandlers(ctx: RpcContext) {
       )
       .finally(() => {
         running.delete(runId);
+        teams.finished(runId);
         const pending = pendingClarifications.get(runId);
         if (pending) pending.reject(new Error('RUN_ENDED'));
       });
   }
 
-  add('message.send', z.strictObject({
+  const sendSchema = z.strictObject({
+    team: z.boolean().optional(),
     sessionId: id,
     requestId: id,
     profileId: id,
     content: z.string().min(1),
     toolPacks: z.array(z.enum(['core', 'coding', 'office'])).optional(),
     skills: z.array(z.string().trim().min(1)).optional(),
+    skillIntent: z.string().optional(),
     allowWebImages: z.boolean().optional()
-  }), z.strictObject({ runId: id, messageId: id }), p => {
+  });
+  const teams = createTeamRuntime(ctx, (m, task, requestId, parent) =>
+    send({ sessionId: m.sessionId, requestId, profileId: m.profileId, content: task,
+      toolPacks: ['core', 'coding'], skills: m.skills, allowWebImages: false }, { ...m, parent }).runId);
+
+  function send(p: z.infer<typeof sendSchema>, member?: { writable: boolean; instructions: string; parent: string })
+      : { runId: string; messageId: string } {
     const s = session(p.sessionId);
+    if (!member && s.title.startsWith('team:')) throw new Fault(-32602, 'USE_TEAM_DISPATCH');
     const ws = workspace(s.workspaceId);
     // 按 (sessionId, requestId) 做幂等去重：同参数重试返回原 runId，内容不一致则报冲突
     const existing = db.prepare(
@@ -356,14 +386,17 @@ export function registerRunHandlers(ctx: RpcContext) {
       profile,
       key,
       content: p.content,
+      member, team: p.team,
       requestedPacks: p.toolPacks,
       requestedSkills: p.skills,
+      skillIntent: p.skillIntent,
       explicitAllowWebImages: p.allowWebImages,
       controller,
       getDynamicUpdater: () => dynamicUpdater
     });
 
     const savedConfig: SavedRunConfig = {
+      team: p.team, parent: member?.parent,
       profileId: p.profileId,
       toolPacks: p.toolPacks,
       effectivePacks: prepared.effectivePacks,
@@ -402,7 +435,8 @@ export function registerRunHandlers(ctx: RpcContext) {
     });
 
     return { runId, messageId };
-  }, {
+  }
+  add('message.send', sendSchema, z.strictObject({ runId: id, messageId: id }), p => send(p), {
     errors: [
       { code: -32004, message: 'NOT_FOUND' },
       { code: -32011, message: 'REQUEST_ID_CONFLICT' },
@@ -430,6 +464,8 @@ export function registerRunHandlers(ctx: RpcContext) {
     }
 
     const savedCfg: SavedRunConfig = r.configJson ? JSON.parse(r.configJson) : { profileId: r.profileId };
+    if (savedCfg.team) throw new Fault(-32017, 'RESTART_TEAM_WITH_FRESH_PERMISSIONS');
+    if (savedCfg.parent || s.title.startsWith('team:')) throw new Fault(-32017, 'REDELEGATE_MEMBER_TASK');
     const effectiveProfileId = p.profileId ?? savedCfg.profileId ?? r.profileId;
     const { profile, key } = getProfileAndKey(effectiveProfileId);
 

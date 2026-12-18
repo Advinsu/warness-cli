@@ -25,7 +25,8 @@ export function registerWorkspaceAndModelHandlers(ctx: RpcContext) {
       return { count: p.tools.length };
     });
 
-  add('workspace.create', z.strictObject({ path: id }), workspaceResult, ({ path }) => {
+  add('workspace.create', z.strictObject({ path: id }),
+    workspaceResult.extend({ supportsSkillIntent: z.boolean().optional(), supportsTeam: z.boolean().optional() }), ({ path }) => {
     let canonical: string;
     try {
       // 使用 native realpath 统一规范化大小写与符号链接/Junction，保证同一目录不会重复建工作区
@@ -35,7 +36,8 @@ export function registerWorkspaceAndModelHandlers(ctx: RpcContext) {
       throw new Fault(-32010, 'DIRECTORY_REQUIRED');
     }
     db.prepare('INSERT INTO workspaces VALUES(?,?) ON CONFLICT(path) DO NOTHING').run(randomUUID(), canonical);
-    return required('SELECT id, path FROM workspaces WHERE path=?', canonical);
+    const row = required('SELECT id, path FROM workspaces WHERE path=?', canonical);
+    return process.env.WARNESS_PLATFORM_OFFICE === '1' ? { ...row, supportsSkillIntent: true, supportsTeam: true } : row;
   }, { errors: [{ code: -32010, message: 'DIRECTORY_REQUIRED' }] });
 
   add('workspace.list', empty, z.array(workspaceResult), () =>

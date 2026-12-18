@@ -3,12 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "bin": { "warness": "./src/main.ts" },
-  "engines": { "node": ">=24.19.0 <25" },
-  "scripts": { "start": "node src/main.ts" },
+  "bin": {
+    "warness": "./src/main.ts"
+  },
+  "engines": {
+    "node": ">=24.19.0 <25"
+  },
+  "scripts": {
+    "start": "node src/main.ts"
+  },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.7.0",
     "@earendil-works/pi-ai": "1.7.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "proper-lockfile": "^4.1.2",
     "ws": "^8.18.0",
     "zod": "^4.0.0"

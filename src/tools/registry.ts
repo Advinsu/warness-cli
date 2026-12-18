@@ -37,7 +37,7 @@ export function createToolRegistry(deps: {
   const toolDeps = { ...deps, register };
 
   registerCoreTools(toolDeps);
-  registerCodingTools(toolDeps);
+  registerCodingTools(toolDeps, mcp.shellCredentials);
   registerWorkbookTools(toolDeps);
   registerDocumentTools(toolDeps);
   registerMediaTools(toolDeps);
@@ -131,7 +131,23 @@ export function createToolRegistry(deps: {
       .map(t => wrapPiTool(t, ctx));
   }
 
-  return { configureMcp: mcp.configure, list, describe, invoke, toPiTools, toExplorePiTools };
+  function toMemberTools(ctx: ToolContext, writable: boolean) {
+    if (!ctx.sessionId || !ctx.runId) throw Error('MEMBER_SESSION_REQUIRED');
+    const writes = writable ? Array.from(tools.values())
+      .filter(t => t.name === 'fs.write' || t.name === 'fs.edit')
+      .map(t => {
+        const wrapped = wrapPiTool(t, ctx);
+        return { ...wrapped, execute(callId: string, params: unknown) {
+          const path = (params as { relPath?: string })?.relPath;
+          if (typeof path !== 'string' || !path.startsWith('members/' + ctx.runId + '/') ||
+              path.includes('..') || path.includes('\\')) throw Error('MEMBER_WRITE_OUTSIDE_DIRECTORY');
+          return wrapped.execute(callId, params);
+        } };
+      }) : [];
+    return [...toExplorePiTools(ctx), ...writes, ...mcp.tools('session:' + ctx.sessionId)];
+  }
+
+  return { toMemberTools, configureMcp: mcp.configure, list, describe, invoke, toPiTools, toExplorePiTools };
 }
 
 export type ToolRegistry = ReturnType<typeof createToolRegistry>;

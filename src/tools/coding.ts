@@ -5,10 +5,11 @@ import { isAbsolute, join, relative } from 'node:path';
 import { z } from 'zod';
 import { resolveWorkspacePath } from '../store/paths.ts';
 import { relPathSchema, requireWorkspace, ToolError, type ToolDeps } from './types.ts';
+import { credentialRedactor } from './workspace-mcp.ts';
 
 const MAX_SHELL_OUTPUT_CHARS = 32_768;
 
-function runShellCommand(command: string, cwd: string, timeoutMs: number): Promise<{
+function runShellCommand(command: string, cwd: string, timeoutMs: number, credentials: Record<string, string>): Promise<{
   exitCode: number | null;
   timedOut: boolean;
   stdout: string;
@@ -17,6 +18,17 @@ function runShellCommand(command: string, cwd: string, timeoutMs: number): Promi
   durationMs: number;
 }> {
   const started = Date.now();
+  const env: NodeJS.ProcessEnv = { ...process.env, CI: '1' };
+  const names = Object.keys(credentials).sort();
+  for (const name of Object.keys(env)) {
+    if (/^MP_MCP_\d+_(HEADER|ENV|QUERY)_/.test(name) || name === 'MP_MCP_CREDENTIAL_NAMES') {
+      delete env[name];
+    }
+  }
+  Object.assign(env, credentials);
+  env.MP_MCP_CREDENTIAL_NAMES = JSON.stringify(names);
+  const { redact, overlap } = credentialRedactor(Object.values(credentials));
+  const captureLimit = MAX_SHELL_OUTPUT_CHARS + overlap;
   return new Promise((resolve, reject) => {
     const isWin = process.platform === 'win32';
     const shellBin = isWin ? 'powershell.exe' : (existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh');
@@ -29,7 +41,7 @@ function runShellCommand(command: string, cwd: string, timeoutMs: number): Promi
       windowsHide: true,
       // 关闭 stdin 并注入 CI=1，避免测试框架或 CLI 工具进入交互等待导致挂死
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, CI: '1' }
+      env
     });
 
     let stdout = '';
@@ -37,22 +49,13 @@ function runShellCommand(command: string, cwd: string, timeoutMs: number): Promi
     let truncated = false;
     let timedOut = false;
 
-    const append = (current: string, chunk: Buffer) => {
-      if (current.length >= MAX_SHELL_OUTPUT_CHARS) {
-        truncated = true;
-        return current;
-      }
-      const text = chunk.toString('utf8');
-      const remaining = MAX_SHELL_OUTPUT_CHARS - current.length;
-      if (text.length > remaining) {
-        truncated = true;
-        return current + text.slice(0, remaining);
-      }
-      return current + text;
+    const append = (current: string, text: string) => {
+      if (current.length + text.length > MAX_SHELL_OUTPUT_CHARS) truncated = true;
+      return current + text.slice(0, captureLimit - current.length);
     };
 
-    child.stdout.on('data', (chunk: Buffer) => { stdout = append(stdout, chunk); });
-    child.stderr.on('data', (chunk: Buffer) => { stderr = append(stderr, chunk); });
+    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout = append(stdout, chunk); });
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr = append(stderr, chunk); });
 
     const timer = setTimeout(() => {
       timedOut = true;
@@ -69,8 +72,8 @@ function runShellCommand(command: string, cwd: string, timeoutMs: number): Promi
       resolve({
         exitCode: code,
         timedOut,
-        stdout,
-        stderr,
+        stdout: redact(stdout, MAX_SHELL_OUTPUT_CHARS),
+        stderr: redact(stderr, MAX_SHELL_OUTPUT_CHARS),
         truncated,
         durationMs: Date.now() - started
       });
@@ -78,7 +81,8 @@ function runShellCommand(command: string, cwd: string, timeoutMs: number): Promi
   });
 }
 
-export function registerCodingTools({ artifacts, register }: ToolDeps) {
+export function registerCodingTools({ artifacts, register }: ToolDeps,
+                                    shellCredentials: (workspaceId: string) => Record<string, string>) {
   register({
     name: 'fs.list',
     pack: 'coding',
@@ -274,7 +278,7 @@ export function registerCodingTools({ artifacts, register }: ToolDeps) {
   register({
     name: 'shell.exec',
     pack: 'coding',
-    description: '在当前环境（如 Docker 容器或工作区）直接执行 Shell 命令（支持测试运行、依赖安装、构建编译、数据处理脚本与系统工具调用）',
+    description: '在当前工作区执行 Shell。优先使用已绑定的 MCP 工具。MP_MCP_CREDENTIAL_NAMES 是本次获授权的变量名 JSON 数组，仅在对应服务调用中引用环境变量，禁止打印、保存或转发密钥。',
     paramsSchema: z.strictObject({
       command: z.string().trim().min(1).max(16000),
       cwd: z.string().default('.').describe('Working directory (relative to workspace, or absolute path inside container).'),
@@ -289,14 +293,14 @@ export function registerCodingTools({ artifacts, register }: ToolDeps) {
       durationMs: z.number().int().nonnegative()
     }),
     async execute(p, ctx) {
-      const { workspacePath } = requireWorkspace(ctx);
+      const { workspaceId, workspacePath } = requireWorkspace(ctx);
       const targetCwd = p.cwd === '.' || p.cwd === ''
         ? workspacePath
         : (isAbsolute(p.cwd) ? p.cwd : resolveWorkspacePath(workspacePath, p.cwd).absPath);
       if (!existsSync(targetCwd) || !statSync(targetCwd).isDirectory()) {
         throw new ToolError(-32004, 'DIRECTORY_NOT_FOUND', { cwd: p.cwd });
       }
-      return runShellCommand(p.command, targetCwd, p.timeoutMs);
+      return runShellCommand(p.command, targetCwd, p.timeoutMs, shellCredentials(workspaceId));
     }
   });
 }
